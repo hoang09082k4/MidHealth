@@ -76,6 +76,7 @@ Lệnh backend chạy toàn bộ `backend/tests`; lệnh frontend chạy toàn b
 - `POST /api/payments/paypal/create-order`, `POST /api/payments/paypal/webhook`
 - `GET /api/staff/appointments`, `POST /api/staff/check-in`, `POST /api/staff/bookings`
 - `GET /api/doctor/workspace`, `POST /api/doctor/appointments/:id/complete`
+- `GET /api/doctor/clinical-catalog`, `POST /api/doctor/clinical-catalog`, `PATCH /api/doctor/clinical-catalog/:id`
 - `GET /api/reports/clinic` (admin; trưởng khoa chỉ xem phạm vi chuyên khoa của mình)
 - `GET /api/admin/dashboard`, `POST /api/admin/users/:id/password-reset`
 - `GET /api/queue`

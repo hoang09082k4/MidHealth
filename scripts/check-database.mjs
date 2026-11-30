@@ -189,6 +189,8 @@ try {
     await assert.rejects(db.query('select * from public.check_in_clinic_appointment($1,$2,$3,$4)',
       [first.appointment.id, 'Wrong patient', '2000-01-01', actor]), /Patient identity does not match/);
     const patient = (await db.query('select full_name,date_of_birth from public.patient_medical_profiles where id=$1', [source.patient_medical_profile_id])).rows[0];
+    const departmentHead = await scalar("insert into public.doctors(full_name,specialty_id) values ('Department head',$1) returning id", [source.specialty_id]);
+    const headActor = await scalar("insert into public.app_users(firebase_uid,email,role,doctor_id) values ('head-test','head-test@example.com','head',$1) returning id", [departmentHead]);
     await db.query('select * from public.check_in_clinic_appointment($1,$2,$3,$4)', [first.appointment.id, patient.full_name, patient.date_of_birth, actor]);
     assert.ok(await scalar('select checked_in_at from public.appointments where id=$1', [first.appointment.id]));
     await assert.rejects(db.query("select * from public.transition_clinic_appointment($1,null,null,'no_show')", [first.appointment.id]), /Checked-in patient/);
@@ -196,16 +198,17 @@ try {
     const otherDoctor = await scalar("insert into public.doctors(full_name,specialty_id) values ('Other doctor',$1) returning id", [source.specialty_id]);
     const otherDoctorActor = await scalar("insert into public.app_users(firebase_uid,email,role,doctor_id) values ('doctor-other','doctor-other@example.com','doctor',$1) returning id", [otherDoctor]);
     const encounter = await scalar('select id from public.clinical_encounters where appointment_id=$1', [first.appointment.id]);
+    await db.query('select * from public.accept_clinic_encounter($1,$2)', [encounter, headActor]);
     await assert.rejects(db.query('select * from public.record_specialty_exam($1,$2,$3,$4,null)',
       [encounter, actor, 'Patient symptoms', 'Preliminary diagnosis']), /Only the assigned specialist/);
     await assert.rejects(db.query('select * from public.record_specialty_exam($1,$2,$3,$4,null)',
       [encounter, otherDoctorActor, 'Patient symptoms', 'Preliminary diagnosis']), /Only the assigned specialist/);
-    assert.equal(await scalar('select status from public.clinical_encounters where id=$1', [encounter]), 'waiting');
+    assert.equal(await scalar('select status from public.clinical_encounters where id=$1', [encounter]), 'in_progress');
     await db.query("update public.app_users set role='head' where id=$1", [otherDoctorActor]);
     await assert.rejects(db.query('select * from public.finalize_clinic_visit($1,$2,$3,$4,$5,$6,$7,$8,$9)',
       [first.appointment.id, otherDoctorActor, 'Patient summary', 'Final diagnosis', 'Care instructions', 'Follow up', true, [], []]), /All specialist results/);
     await db.query('select * from public.record_specialty_exam($1,$2,$3,$4,null,null)',
-      [encounter, doctorActor, 'Patient symptoms', 'Preliminary diagnosis']);
+      [encounter, headActor, 'Patient symptoms', 'Preliminary diagnosis']);
       await db.query('select * from public.finalize_clinic_visit($1,$2,$3,$4,$5,$6,$7,$8,$9)',
       [first.appointment.id, otherDoctorActor, 'Patient summary', 'Final diagnosis', 'Care instructions', 'Follow up',
           true, [{ name: 'Test medicine', dosage: '1 tablet', frequency: 'Twice daily', duration: '3 days', quantity: 6 }],

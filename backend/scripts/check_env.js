@@ -13,10 +13,7 @@ const required = [
 const optionalDemoServices = [
   ['PAYPAL_CLIENT_ID', config.paypalClientId, 'PayPal sandbox'],
   ['PAYPAL_CLIENT_SECRET', config.paypalClientSecret, 'PayPal sandbox'],
-  ['MOMO_PARTNER_CODE', config.momoPartnerCode, 'MoMo sandbox'],
-  ['MOMO_ACCESS_KEY', config.momoAccessKey, 'MoMo sandbox'],
-  ['MOMO_SECRET_KEY', config.momoSecretKey, 'MoMo sandbox'],
-  ['GEMINI_API_KEY', config.geminiApiKey, 'Gemini AI'],
+  ['GEMINI_API_KEY', config.geminiApiKey, 'Nhận diện giấy tờ'],
 ];
 
 const missingRequired = required.filter(([, value]) => !value).map(([name]) => name);

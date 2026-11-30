@@ -1,16 +1,22 @@
 # MidHealth Supabase
 
-## Database đồng bộ
+## Phạm vi tài liệu
 
-Database Supabase đang hoạt động đã được đồng bộ trực tiếp với quy trình trưởng khoa ngày 16/10/2026. Không chạy lại schema.sql trên database đang có dữ liệu; schema.sql là cấu trúc chuẩn để khởi tạo database mới.
+Tài liệu này mô tả schema và SQL được lưu trong repository; nó không xác nhận trạng thái của bất kỳ Supabase project đang chạy nào. Đối chiếu schema thực tế, lịch sử thay đổi và bản sao lưu của đúng project trước khi triển khai. Không chạy lại `schema.sql` hoặc `seed.sql` trên database đang có dữ liệu.
 
 ## Snapshot schema và dữ liệu mẫu
 
-`schema.sql` là nguồn cấu trúc chuẩn cho database mới; `seed.sql` chỉ thêm dữ liệu mẫu. Các thay đổi vai trò, quy trình khám, đối soát thanh toán, check-in và phí khám chuyên khoa hiện đã được gộp vào snapshot `schema.sql`, không cần chạy các file migration để khởi tạo database mới. `schema.sql` có chốt an toàn và không phải script nâng cấp tại chỗ cho database đã có dữ liệu.
+`schema.sql` là snapshot đầy đủ cho database mới; `seed.sql` chỉ thêm dữ liệu chuyên khoa mẫu. Snapshot không phải script nâng cấp tại chỗ cho database đã có dữ liệu.
 
-Database live đã có luồng chuyển khoa theo lịch nhận khám, ghi nhận vật tư theo người nhập, xác nhận rà soát dị ứng khi kê đơn và ghi chú bổ sung bất biến. Khi cập nhật database đang dùng, chỉ áp dụng các câu SQL đã rà soát trực tiếp lên đúng project; không xóa dữ liệu hoặc khởi tạo lại schema.
+### Database hiện hữu
 
-Quy tắc hủy lịch bệnh nhân và bảo vệ thanh toán đã nằm trong snapshot `schema.sql`. Snapshot này dành cho database mới; không chạy lại trên database đang có dữ liệu. Thay đổi trên database hiện tại cần được áp dụng bằng SQL nâng cấp riêng đã rà soát cho đúng project.
+Thư mục `migrations/` chứa một số thay đổi cho database cũ; đây không phải quy trình migration tự động, và `supabase/config.toml` hiện tắt migration tracking. Trước khi cập nhật, xác định các thay đổi nào project đã nhận, sao lưu database, thử trên bản sao và so sánh từng script với schema thực tế. Nếu phù hợp, áp dụng thủ công theo thứ tự tên tệp:
+
+1. `202610280001_doctor_clinical_workflow_notes.sql` thêm ghi chú quy trình riêng cho bác sĩ.
+2. `202610290001_route_checkin_to_department_head.sql` chuyển encounter đang chờ sang trưởng khoa và cập nhật hàm check-in để yêu cầu trưởng khoa đang hoạt động.
+3. `202611240001_schedule_approval_and_followup.sql` thêm đề xuất/phê duyệt lịch, lịch tái khám có cấu trúc và các kiểm tra liên quan.
+
+Các script có thể cập nhật dữ liệu hiện có và thay thế hàm database. Không chạy lại script đã áp dụng, không áp dụng mù quáng toàn bộ danh sách lên mọi project, và không triển khai backend mới trước khi schema cần thiết đã có. Với database chưa được đánh giá, cần chuẩn bị migration riêng dựa trên schema thực tế.
 
 Tiền cọc mặc định là **30% phí khám**, làm tròn lên 1 đồng. Tài liệu Word không quy định mức cọc nên admin cần kiểm tra và chỉnh tỷ lệ tại **Thông tin phòng khám** trước khi thu tiền thật. Tỷ lệ được lưu trong database và áp dụng cho lịch mới; lịch đã tạo giữ nguyên số cọc tại thời điểm đặt. Các lịch đã thanh toán trước khi nâng cấp vẫn giữ trạng thái cũ; những lịch đã xác nhận nhưng chưa thanh toán sẽ không được check-in cho tới khi ghi nhận cọc.
 

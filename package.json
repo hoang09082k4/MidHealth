@@ -8,12 +8,17 @@
     "frontend"
   ],
   "scripts": {
-    "test": "npm test --prefix backend",
+    "test": "npm test --prefix backend && npm test --prefix frontend",
     "build": "npm run build --prefix frontend",
     "check:env": "npm run check:env --prefix backend",
-    "verify": "npm test --prefix backend && npm run check:database && npm run build",
+    "verify": "npm test && npm run check:database && npm run build",
     "check:database": "node scripts/check-database.mjs",
+    "check:browser-routes": "node scripts/check-browser-routes.mjs",
     "check:load-local": "node scripts/check-load-local.mjs",
+    "supabase:start": "node scripts/supabase-cli.mjs start",
+    "supabase:status": "node scripts/supabase-cli.mjs status",
+    "supabase:stop": "node scripts/supabase-cli.mjs stop",
+    "dev:local-supabase": "node scripts/dev-local-supabase.mjs",
     "start": "node backend/src/server.js"
   },
   "dependencies": {
