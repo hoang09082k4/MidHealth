@@ -8,7 +8,7 @@ const envPaths = [
   path.resolve(process.cwd(), '..', 'backend', '.env'),
 ];
 
-envPaths.filter((envPath, index) => envPaths.indexOf(envPath) === index && fs.existsSync(envPath)).forEach((envPath) => {
+envPaths.filter(() => process.env.NODE_ENV !== 'test').filter((envPath, index) => envPaths.indexOf(envPath) === index && fs.existsSync(envPath)).forEach((envPath) => {
   const envFile = fs.readFileSync(envPath, 'utf8');
 
   envFile.split('\n').forEach((line) => {
@@ -32,15 +32,12 @@ const defaultAllowedOrigins = [
   'http://127.0.0.1:5173',
   'http://localhost:4173',
   'http://127.0.0.1:4173',
-  'https://midhealth.vercel.app',
-  'https://mid-health.vercel.app',
   'https://midhealth.vn',
   'https://www.midhealth.vn',
 ];
 
 // Firebase Web API keys identify a Firebase project and are intentionally
-// public. Keep the backend aligned with the Firebase project already used by
-// the browser when Vercel has not injected the optional environment aliases.
+// public. Keep the backend aligned with the Firebase project used by the browser.
 const defaultFirebaseApiKey = 'AIzaSyBfkTA39JCh8YtBkj0Iyq-cL6Oruo7jk6M';
 const defaultFirebaseProjectId = 'midhealth-1c1b9';
 
@@ -74,6 +71,7 @@ export const config = {
   trustProxy: process.env.TRUST_PROXY === 'true',
   firebaseApiKey: pickEnv('FIREBASE_API_KEY', 'VITE_FIREBASE_API_KEY') || defaultFirebaseApiKey,
   firebaseProjectId: pickEnv('FIREBASE_PROJECT_ID', 'VITE_FIREBASE_PROJECT_ID') || defaultFirebaseProjectId,
+  firebaseAuthEmulatorHost: pickEnv('FIREBASE_AUTH_EMULATOR_HOST'),
   firebaseAdminCredentials: firebaseAdminCredentials(),
   supabaseUrl: pickEnv('SUPABASE_URL', 'VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL'),
   supabaseServiceRoleKey: pickEnv(
@@ -104,14 +102,6 @@ export const config = {
   paypalReturnUrl: process.env.PAYPAL_RETURN_URL || 'http://localhost:4000/api/payments/paypal/return',
   paypalCancelUrl: process.env.PAYPAL_CANCEL_URL || 'http://localhost:4000/api/payments/paypal/cancel',
   paymentPendingExpiryMinutes: Number(process.env.PAYMENT_PENDING_EXPIRY_MINUTES || 15),
-  momoEndpoint: (process.env.MOMO_ENDPOINT || 'https://test-payment.momo.vn').replace(/\/+$/, ''),
-  momoPartnerCode: pickEnv('MOMO_PARTNER_CODE'),
-  momoAccessKey: pickEnv('MOMO_ACCESS_KEY'),
-  momoSecretKey: pickEnv('MOMO_SECRET_KEY'),
-  momoPartnerName: process.env.MOMO_PARTNER_NAME || 'MidHealth',
-  momoStoreId: process.env.MOMO_STORE_ID || 'MidHealthStore',
-  momoReturnUrl: process.env.MOMO_RETURN_URL || 'http://localhost:4000/api/payments/momo/return',
-  momoIpnUrl: process.env.MOMO_IPN_URL || 'http://localhost:4000/api/payments/momo/ipn',
   geminiApiKey: pickEnv('GEMINI_API_KEY'),
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
 };
