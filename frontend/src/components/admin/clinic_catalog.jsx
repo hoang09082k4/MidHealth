@@ -6,7 +6,7 @@ const clinicToday = () => {
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
-const blank = kind => ({ homepageFeatured: true, homepageOrder: 100, kind, name: '', birthDate: '', title: '', specialtyId: '', contactEmail: '', contactPhone: '', image: '', intro: '', workplace: '', yearsExperience: '', consultationFee: '', education: '', expertise: '', licenseNumber: '', isActive: true, isDemo: false });
+const blank = kind => ({ homepageFeatured: true, homepageOrder: 100, kind, name: '', birthDate: '', title: '', specialtyId: '', contactEmail: '', contactPhone: '', image: '', intro: '', workplace: '', yearsExperience: '', consultationFee: '', education: '', expertise: '', licenseNumber: '', isActive: true });
 const formatFee = value => value == null || value === '' ? 'Ch\u01B0a c\u1EA5u h\u00ECnh' : new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(Number(value));
 
 export default function ClinicCatalog({ request, uploadImage, onSaved }) {
@@ -42,7 +42,7 @@ export default function ClinicCatalog({ request, uploadImage, onSaved }) {
     clearImageSelection();
     setForm({ ...blank(kind), id: item.id, name: item.full_name || item.name, title: item.title || '',
       specialtyId: item.specialty_id || '', birthDate: item.birth_date || '', contactEmail: item.contact_email || '', contactPhone: item.contact_phone || '', image: item.avatar_url || item.image_url || '', intro: item.intro || '', workplace: item.workplace_text || '', yearsExperience: item.years_experience ?? '', education: item.education || '', expertise: item.expertise || '', licenseNumber: item.license_number || '',
-      homepageFeatured: item.homepage_featured !== false, homepageOrder: item.homepage_order ?? 100, consultationFee: item.consultation_fee ?? '', isActive: item.is_active, isDemo: item.is_demo === true });
+      homepageFeatured: item.homepage_featured !== false, homepageOrder: item.homepage_order ?? 100, consultationFee: item.consultation_fee ?? '', isActive: item.is_active });
     document.getElementById('clinic-catalog-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   return <section className="admin-card">
@@ -81,7 +81,7 @@ export default function ClinicCatalog({ request, uploadImage, onSaved }) {
         <label>Ưu tiên trang chủ<input required type="number" min="0" max="10000" step="1" value={form.homepageOrder} onChange={e => change('homepageOrder', e.target.value === '' ? '' : Number(e.target.value))} /></label>
         <label>Email liên hệ bác sĩ<input type="email" maxLength={254} value={form.contactEmail} onChange={e => change('contactEmail', e.target.value)} placeholder="tenbacsi@example.com" /></label>
         <label>Số điện thoại liên hệ<input type="tel" inputMode="tel" maxLength={20} value={form.contactPhone} onChange={e => change('contactPhone', e.target.value)} placeholder="Nhập số điện thoại bác sĩ" /></label>
-        <label className="clinic-featured-toggle"><input type="checkbox" checked={form.homepageFeatured} onChange={e => change('homepageFeatured', e.target.checked)} /><span>Hiển thị trên trang chủ</span></label><label>Loại hồ sơ<select value={String(form.isDemo)} onChange={e => change('isDemo', e.target.value === 'true')}><option value="false">Bác sĩ thực tế của phòng khám</option><option value="true">Dữ liệu mô phỏng MidHealth</option></select></label>
+        <label className="clinic-featured-toggle"><input type="checkbox" checked={form.homepageFeatured} onChange={e => change('homepageFeatured', e.target.checked)} /><span>Hiển thị trên trang chủ</span></label>
         <label className="clinic-form-wide">Giới thiệu<textarea maxLength={5000} rows={3} value={form.intro} onChange={e => change('intro', e.target.value)} /></label>
       </>}
       <label className="clinic-image-field"><span>Ảnh {form.kind === 'doctor' ? 'bác sĩ' : 'chuyên khoa'}</span>
@@ -113,7 +113,7 @@ export default function ClinicCatalog({ request, uploadImage, onSaved }) {
     <div className="clinic-admin-catalog-list"><h3>Đội ngũ bác sĩ · {data.doctors.length}</h3>
       {data.doctors.map(item => {
         const specialty = data.specialties.find(s => s.id === item.specialty_id);
-        return <article key={item.id}><div><strong>{item.full_name}</strong><p>{specialty?.name || 'Chưa chọn chuyên khoa'} · {item.is_demo ? 'Mô phỏng' : 'Hồ sơ phòng khám'} · {item.is_active ? 'Đang hiển thị' : 'Đã ẩn'}</p><p>Ngày sinh: {item.birth_date || 'Chưa có'}{item.birth_date_estimated ? ' (tạm, cần xác nhận)' : ''} · Kinh nghiệm: {item.years_experience ?? 'Chưa có'} năm</p><p>Phí khám: {formatFee(item.consultation_fee ?? specialty?.consultation_fee)}</p><p>Trang chủ: {item.homepage_featured ? `Ưu tiên ${item.homepage_order ?? 100}` : 'Không hiển thị'}</p>{(item.contact_email || item.contact_phone) && <p>{[item.contact_email, item.contact_phone].filter(Boolean).join(' · ')}</p>}</div><button className="clinic-secondary" disabled={busy || imageLoading} onClick={() => edit('doctor', item)}>Chỉnh sửa</button></article>;
+        return <article key={item.id}><div><strong>{item.full_name}</strong><p>{specialty?.name || 'Chưa chọn chuyên khoa'} · {item.is_active ? 'Đang hoạt động' : 'Đã ẩn'}</p><p>Ngày sinh: {item.birth_date || 'Chưa có'}{item.birth_date_estimated ? ' (tạm, cần xác nhận)' : ''} · Kinh nghiệm: {item.years_experience ?? 'Chưa có'} năm</p><p>Phí khám: {formatFee(item.consultation_fee ?? specialty?.consultation_fee)}</p><p>Trang chủ: {item.homepage_featured ? `Ưu tiên ${item.homepage_order ?? 100}` : 'Không hiển thị'}</p>{(item.contact_email || item.contact_phone) && <p>{[item.contact_email, item.contact_phone].filter(Boolean).join(' · ')}</p>}</div><button className="clinic-secondary" disabled={busy || imageLoading} onClick={() => edit('doctor', item)}>Chỉnh sửa</button></article>;
       })}
       {!data.doctors.length && <p>Chưa có bác sĩ. Thêm hồ sơ bằng biểu mẫu phía trên.</p>}
       <h3>Chuyên khoa · {data.specialties.length}</h3>

@@ -1,6 +1,7 @@
-import { getAdminSchedule, saveAdminSlot, updateAdminSlot, updateAdminUnavailability } from './admin_schedule_service.js';
+import { getAdminSchedule, saveAdminSlot, updateAdminSlot, updateAdminUnavailability,
+  getDoctorScheduleProposals, submitDoctorScheduleProposal, reviewDoctorScheduleProposal } from './admin_schedule_service.js';
 import { createDoctorAccount } from './doctor_account_service.js';
-import { getDoctorWorkspace, getDoctorReport, updateDoctorProfile, completeDoctorVisit, appendClinicalNoteAddendum, recordSpecialtyExam, saveSpecialtyExamDetails, updatePatientHealthProfileFromEncounter, getDoctorReferralSlots, getDoctorSchedule, saveDoctorSlot, changeDoctorSlot, getDepartmentDoctors } from './doctor_service.js';
+import { getDoctorWorkspace, getDoctorReport, updateDoctorProfile, completeDoctorVisit, appendClinicalNoteAddendum, acceptClinicEncounter, recordSpecialtyExam, saveSpecialtyExamDetails, updatePatientHealthProfileFromEncounter, getDoctorReferralSlots, getDoctorSchedule, saveDoctorSlot, changeDoctorSlot, getDepartmentDoctors, getDoctorClinicalCatalog, addDoctorClinicalCatalogItem, updateDoctorClinicalCatalogItem, archiveDoctorClinicalCatalogItem } from './doctor_service.js';
 import { getClinic, saveClinic } from './clinic_service.js';
 import { listStaffAppointments, checkInByCode, listCounterPatients, listCounterSlots, createCounterBooking, createPatientAtCounter, updatePatientAtCounter } from './staff_service.js';
 import { createStaffAccount } from './staff_account_service.js';
@@ -50,6 +51,7 @@ import {
   capturePayPalOrder,
   createPayPalOrder,
   handlePayPalWebhook,
+  isPayPalConfigured,
   reconcilePendingPayPalOrders,
 } from './paypal_service.js';
 import {
@@ -60,7 +62,6 @@ import {
   verifyOtpToken,
 } from './otp_service.js';
 import { ensureProfileTableReady, hasCompletePatientProfile, savePatientProfile } from './profile_service.js';
-import { scanMedicalCard } from './card_scan_service.js';
 
 import {
   getQueueTicket,
@@ -73,7 +74,6 @@ import { serveStaticSite } from './static_site.js';
 import { hasSupabaseConfig, supabase } from './supabase.js';
 
 const authLimiter = createRateLimiter({ limit: 12, windowMs: 15 * 60000 });
-const cardScanLimiter = createRateLimiter({ limit: 10, windowMs: 15 * 60000 });
 
 export function getRequestIp(request) {
   const forwardedFor = config.trustProxy ? request.headers['x-forwarded-for'] : '';
@@ -193,24 +193,9 @@ async function routeRequest(request, response) {
       firebaseAdmin: isFirebaseAdminConfigured() ? 'configured' : 'missing-config',
       emailOtp: hasOtpConfig ? 'configured' : 'missing-config',
       supabase: hasSupabaseConfig ? 'configured' : 'missing-config',
-      paypal: config.paypalClientId && config.paypalClientSecret ? 'configured' : 'missing-config',
+      paypal: isPayPalConfigured() ? 'configured' : 'incomplete-config',
       missingConfig,
     });
-    return;
-  }
-
-  if (request.method === 'POST' && url.pathname === '/api/card-scan') {
-    if (cardScanLimiter(getRequestIp(request))) {
-      sendJson(response, 429, { message: 'Báº¡n Ä‘Ã£ nháº­n diá»‡n quÃ¡ nhiá»u áº£nh. Vui lÃ²ng thá»­ láº¡i sau.' });
-      return;
-    }
-    try {
-      const payload = await readBody(request);
-      const result = await scanMedicalCard(payload);
-      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u áº£nh khÃ´ng há»£p lá»‡.' });
-    }
     return;
   }
 
@@ -603,6 +588,30 @@ async function routeRequest(request, response) {
     return;
   }
 
+  if (url.pathname === '/api/doctor/clinical-catalog' && request.method === 'GET') {
+    const result = await getDoctorClinicalCatalog(await getUserFromRequest(request), url.searchParams.get('q'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/clinical-catalog' && request.method === 'POST') {
+    try {
+      const result = await addDoctorClinicalCatalogItem(await getUserFromRequest(request), await readBody(request));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Không thể thêm mục danh mục.' }); }
+    return;
+  }
+  const doctorCatalogArchiveMatch = url.pathname.match(/^\/api\/doctor\/clinical-catalog\/([^/]+)$/);
+  if (doctorCatalogArchiveMatch && request.method === 'PATCH') {
+    try {
+      const user = await getUserFromRequest(request);
+      const payload = await readBody(request);
+      const result = payload.isActive === false
+        ? await archiveDoctorClinicalCatalogItem(user, decodeURIComponent(doctorCatalogArchiveMatch[1]))
+        : await updateDoctorClinicalCatalogItem(user, decodeURIComponent(doctorCatalogArchiveMatch[1]), payload);
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Không thể cập nhật mục danh mục.' }); }
+    return;
+  }
   if (url.pathname === '/api/doctor/workspace' && request.method === 'GET') {
     const user = await getUserFromRequest(request);
     if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
@@ -653,6 +662,15 @@ async function routeRequest(request, response) {
     } catch { sendJson(response, 400, { message: 'Không thể lưu nội dung bổ sung hồ sơ.' }); }
     return;
   }
+  if (/^\/api\/doctor\/encounters\/[^/]+\/accept$/.test(url.pathname) && request.method === 'POST') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    try {
+      const result = await acceptClinicEncounter(user, url.pathname.split('/')[4]);
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Không thể xác nhận tiếp nhận người bệnh.' }); }
+    return;
+  }
   if (/^\/api\/doctor\/encounters\/[^/]+\/result$/.test(url.pathname) && request.method === 'POST') {
     const user = await getUserFromRequest(request);
     if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
@@ -692,6 +710,22 @@ async function routeRequest(request, response) {
     if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập.' }); return; }
     const result = await getDepartmentDoctors(user);
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  const scheduleProposalMatch = url.pathname.match(/^\/api\/doctor\/schedule-proposals(?:\/([^/]+))?$/);
+  if (scheduleProposalMatch && ['GET','POST','PATCH'].includes(request.method)) {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bằng tài khoản bác sĩ.' }); return; }
+    try {
+      const result = request.method === 'GET' && !scheduleProposalMatch[1]
+        ? await getDoctorScheduleProposals(user)
+        : request.method === 'POST' && !scheduleProposalMatch[1]
+          ? await submitDoctorScheduleProposal(user, await readBody(request))
+          : request.method === 'PATCH' && scheduleProposalMatch[1]
+            ? await reviewDoctorScheduleProposal(user, scheduleProposalMatch[1], await readBody(request))
+            : { ok: false, status: 405, data: { message: 'Phương thức không được hỗ trợ.' } };
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Không thể xử lý đề xuất lịch làm việc.' }); }
     return;
   }
   if (url.pathname === '/api/doctor/department/tasks' && request.method === 'GET') {
@@ -1181,7 +1215,9 @@ export function startServer({ runBackgroundWorkers = true } = {}) {
   setInterval(runEmailWorker, 60_000);
   const runPaymentExpiry = async () => {
     try {
-      const results = await Promise.all([expireStalePendingPayments(), reconcilePendingPayPalOrders()]);
+      const jobs = [expireStalePendingPayments()];
+      if (isPayPalConfigured()) jobs.push(reconcilePendingPayPalOrders());
+      const results = await Promise.all(jobs);
       for (const result of results) {
         if (!result.ok) console.warn('Payment reconciliation failed:', result.data?.message || 'unknown error');
       }

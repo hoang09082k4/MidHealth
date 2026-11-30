@@ -1,7 +1,7 @@
 import { defaultClinic } from './clinic';
 import { apiBaseUrl } from './api_base';
 
-export const catalogCacheKey = 'midhealth_catalog_cache_single_clinic_v9';
+export const catalogCacheKey = 'midhealth_catalog_cache_single_clinic_v10';
 const catalogCacheTtlMs = 5 * 60 * 1000;
 
 export const referenceSpecialties = [

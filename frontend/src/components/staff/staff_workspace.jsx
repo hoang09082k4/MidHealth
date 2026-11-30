@@ -54,6 +54,7 @@ export default function StaffWorkspace({ user, onLogout }) {
         'Check-in is only available on appointment day': 'Không thể tiếp nhận lịch này hôm nay vì ngày khám đã hẹn không phải hôm nay. Vui lòng xử lý đổi lịch theo quy trình phòng khám.',
         'Appointment is not open for check-in': 'Lịch chưa ở trạng thái được phép tiếp nhận hoặc bác sĩ đang báo vắng. Hãy kiểm tra trạng thái lịch.',
         'Patient identity does not match': 'Họ tên hoặc ngày sinh không khớp hồ sơ đặt lịch. Hãy kiểm tra lại giấy tờ và thông tin hồ sơ.',
+        'No active department head is configured for this specialty': 'Chưa thể check-in: chuyên khoa này chưa có tài khoản bác sĩ trưởng đang hoạt động. Vui lòng báo quản trị viên cấu hình trước khi tiếp nhận.',
       };
       throw new Error(messages[body.message] || body.message || 'Không thể xử lý yêu cầu.');
     }
@@ -87,7 +88,7 @@ export default function StaffWorkspace({ user, onLogout }) {
       await request('/api/staff/check-in', { method: 'POST', body: JSON.stringify({ code, patientName: name, birthDate }) });
       await load(code);
       setMessage('');
-      setCheckInMessage('Đã check-in thành công. Bệnh nhân đã được ghi nhận đến khám và có thể chờ gọi vào khám.');
+      setCheckInMessage('Đã check-in thành công. Bệnh nhân đã được đưa vào hàng chờ bác sĩ trưởng của chuyên khoa để đánh giá ban đầu.');
     } catch (error) { setCheckInMessage(error.message); }
     finally { setBusy(false); }
   }

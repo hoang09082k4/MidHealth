@@ -1,0 +1,56 @@
+@startuml
+title Đăng ký tài khoản bệnh nhân bằng email trong MidHealth
+autonumber
+skinparam monochrome true
+skinparam shadowing false
+actor "Người đăng ký" as U
+boundary "Giao diện Web" as W
+control "API MidHealth" as A
+database "Supabase PostgreSQL" as D
+participant "Dịch vụ email" as M
+participant "Firebase Auth" as F
+
+== Bước 1 · Xác minh email ==
+U -> W: Nhập email, yêu cầu gửi mã
+W -> A: POST /api/auth/otp/send
+A -> D: Lưu mã OTP đã băm
+A -> M: Gửi mã qua SMTP
+M --> U: Email chứa mã OTP 6 chữ số
+U -> W: Nhập mã OTP
+W -> A: POST /api/auth/otp/verify
+A -> D: Kiểm tra mã và thời hạn
+D --> A: Kết quả xác minh
+alt OTP hợp lệ
+A --> W: Trả token xác nhận OTP
+== Bước 2 · Đặt mật khẩu ==
+U -> W: Nhập và xác nhận mật khẩu
+W --> U: Chuyển sang biểu mẫu hồ sơ
+== Bước 3 · Hoàn tất hồ sơ ==
+U -> W: Nhập hồ sơ và bấm hoàn tất
+W -> W: Kiểm tra thông tin hồ sơ
+W -> F: Tạo tài khoản bằng email và mật khẩu
+F --> W: Trả tài khoản Firebase
+note over W,D: Nếu email đã tồn tại, giao diện thử đăng nhập bằng mật khẩu đã nhập để tiếp tục.
+W -> F: Cập nhật tên hiển thị nếu cần và lấy ID Token
+F --> W: Trả Firebase ID Token
+W -> A: GET /api/auth/me (cho phép hồ sơ chưa hoàn tất)
+A -> F: Xác minh Firebase ID Token
+F --> A: Trả thông tin tài khoản
+A -> D: Nhận diện hoặc tạo tài khoản bệnh nhân
+A --> W: Trả kết quả kiểm tra quyền
+W -> A: POST /api/patient/account-profile
+note over W,D: Giao diện gửi hồ sơ, Firebase ID Token và token xác nhận OTP.
+A -> A: Kiểm tra quyền bệnh nhân
+A -> D: Dùng token OTP nếu Firebase chưa xác minh email
+A -> D: Lưu tài khoản và hồ sơ bệnh nhân
+D --> A: Trả kết quả lưu hồ sơ
+A --> W: Phản hồi yêu cầu lưu
+W -> A: GET /api/auth/me để kiểm tra lại hồ sơ
+A --> W: Xác nhận hồ sơ đã hoàn tất
+W --> U: Mở cổng bệnh nhân
+note over W,D: Khi có lỗi ở bước hoàn tất, giao diện hiển thị thông báo để người dùng xử lý.
+else OTP sai, hết hạn hoặc bị khóa
+A --> W: Trả lỗi xác minh
+W --> U: Hiển thị lỗi tại bước xác minh email
+end
+@enduml

@@ -1,30 +1,15 @@
 import { upsertAppUser } from '../src/account_service.js';
-import { loginWithEmail, registerWithEmail } from '../src/firebase_auth.js';
+import { loginWithEmail, lookupAccount } from '../src/firebase_auth.js';
 import { hasSupabaseConfig } from '../src/supabase.js';
 
-const ADMIN_EMAIL = 'admin@gmail.com';
-const ADMIN_PASSWORD = '123456';
-const ADMIN_NAME = 'MidHealth Admin';
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const ADMIN_FIREBASE_UID = String(process.env.ADMIN_FIREBASE_UID || '').trim();
+const ADMIN_NAME = String(process.env.ADMIN_NAME || 'MidHealth Admin').trim();
 
 async function getOrCreateFirebaseUser() {
-  const registerResult = await registerWithEmail({
-    email: ADMIN_EMAIL,
-    password: ADMIN_PASSWORD,
-    fullName: ADMIN_NAME,
-  });
-
-  if (registerResult.ok) {
-    return {
-      ...registerResult.data,
-      email: ADMIN_EMAIL,
-      displayName: ADMIN_NAME,
-      emailVerified: true,
-    };
-  }
-
-  const code = String(registerResult.data?.code || '');
-  if (!code.includes('EMAIL_EXISTS')) {
-    throw new Error(registerResult.data?.message || 'Khong the tao tai khoan Firebase admin.');
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD || !ADMIN_FIREBASE_UID) {
+    throw new Error('Cần ADMIN_EMAIL, ADMIN_PASSWORD và ADMIN_FIREBASE_UID của tài khoản Firebase đã xác minh email.');
   }
 
   const loginResult = await loginWithEmail({
@@ -33,15 +18,15 @@ async function getOrCreateFirebaseUser() {
   });
 
   if (!loginResult.ok) {
-    throw new Error('Email admin da ton tai nhung khong dang nhap duoc bang mat khau 123456.');
+    throw new Error('Không đăng nhập được tài khoản Firebase quản trị đã cấu hình.');
   }
 
-  return {
-    ...loginResult.data,
-    email: ADMIN_EMAIL,
-    displayName: loginResult.data.displayName || ADMIN_NAME,
-    emailVerified: true,
-  };
+  const account = await lookupAccount(loginResult.data.idToken);
+  const user = account.data?.users?.[0];
+  if (!account.ok || user?.localId !== ADMIN_FIREBASE_UID || String(user?.email || '').toLowerCase() !== ADMIN_EMAIL || !user?.emailVerified) {
+    throw new Error('UID, email hoặc trạng thái xác minh Firebase không khớp; chưa cấp quyền quản trị.');
+  }
+  return user;
 }
 
 async function main() {
@@ -65,7 +50,7 @@ async function main() {
     throw new Error(result.data?.message || 'Khong the luu app_users admin.');
   }
 
-  console.log(`Admin ready: ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}`);
+  console.log('Đã cấp quyền admin cho tài khoản Firebase đã xác minh.');
 }
 
 main().catch((error) => {

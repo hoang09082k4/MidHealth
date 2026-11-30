@@ -522,9 +522,9 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const showDoctorBooking = (doctor, initialReason = '') => {
+  const showDoctorBooking = (doctor, initialReason = '', followUpFromAppointmentId = null) => {
     pushUrl(bookingRouteToUrl('doctor', doctor));
-    setAppRoute({ page: 'booking', booking: { kind: 'doctor', slug: decodeURIComponent(bookingSlug(doctor)), screen: 'detail', initialReason } });
+    setAppRoute({ page: 'booking', booking: { kind: 'doctor', slug: decodeURIComponent(bookingSlug(doctor)), screen: 'detail', initialReason, followUpFromAppointmentId } });
     setIsAuthPage(false);
     setSelectedDoctor(doctor);
 
@@ -608,6 +608,7 @@ function App() {
             services={catalog.services}
             initialScreen={appRoute.booking?.kind === 'doctor' ? appRoute.booking.screen : 'detail'}
             initialReason={appRoute.booking?.initialReason || ''}
+            followUpFromAppointmentId={appRoute.booking?.followUpFromAppointmentId || null}
             user={user}
             onBackHome={showHome}
             onScreenChange={(screen) => updateBookingScreen('doctor', selectedDoctor, screen)}

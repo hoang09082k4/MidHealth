@@ -157,7 +157,7 @@ export async function getAdminDashboard(firebaseUser) {
     const { data: userRows, error: userError, doctorAccountsAvailable } = await fetchAdminUsers();
     if (userError) throw userError;
     const { data: doctorRows, error: doctorListError } = await supabase.from('doctors')
-      .select('id, full_name, specialty_id, is_active').eq('clinic_owned', true).eq('is_demo', false).order('full_name');
+      .select('id, full_name, specialty_id, is_active').eq('clinic_owned', true).order('full_name');
     if (doctorListError) throw doctorListError;
 
     const clinic = await getClinic();

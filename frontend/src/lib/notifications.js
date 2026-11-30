@@ -1,6 +1,3 @@
-import { listAppointments } from './appointments';
-import { mergeAppointments, readLocalAppointments, saveLocalAppointments } from './local_appointments';
-
 const READ_PREFIX = 'midhealth_notification_reads';
 
 function userKey(user) {
@@ -21,14 +18,14 @@ function readReadIds(user) {
 }
 
 function saveReadIds(user, ids) {
-  localStorage.setItem(readStorageKey(user), JSON.stringify([...ids]));
+  try { localStorage.setItem(readStorageKey(user), JSON.stringify([...ids])); } catch { /* Reading notifications still works without browser storage. */ }
 }
 
 function parseAppointmentDate(appointment) {
   const dateValue = appointment?.dateValue || appointment?.appointmentDate || appointment?.appointment_date || '';
   const timeValue = String(appointment?.startTime || appointment?.appointmentStartTime || appointment?.appointment_start_time || appointment?.time || '00:00').match(/\d{2}:\d{2}/)?.[0] || '00:00';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return null;
-  const value = new Date(`${dateValue}T${timeValue}:00`);
+  const value = new Date(`${dateValue}T${timeValue}:00+07:00`);
   return Number.isNaN(value.getTime()) ? null : value;
 }
 
@@ -126,6 +123,28 @@ function makeNotification(type, appointment, now) {
     ]);
   }
 
+  if (type === 'doctor_delay' || type === 'doctor_absent') {
+    const absent = type === 'doctor_absent';
+    const message = absent ? 'Bác sĩ vắng mặt. Vui lòng liên hệ phòng khám để đổi lịch hoặc hủy và xử lý thanh toán.'
+      : `Giờ khám dự kiến trễ khoảng ${appointment.delayMinutes} phút. ${appointment.delayNote || 'Vui lòng theo dõi cập nhật từ phòng khám.'}`;
+    return notificationPayload({ id: `${type}:${key}:${absent ? 'absent' : appointment.delayMinutes}`, type,
+      title: absent ? 'Bác sĩ vắng mặt' : 'Bác sĩ có thể đến trễ', message, createdAt: now.toISOString() },
+    appointment, place, schedule, message);
+  }
+
+  if (type === 'rescheduled') {
+    const message = `Lịch khám đã được chuyển sang ${place}${schedule ? `, ${schedule}` : ''}. Vui lòng kiểm tra lại phiếu và liên hệ phòng khám nếu bạn không đồng ý.`;
+    return notificationPayload({ id: `rescheduled:${key}:${appointment.rescheduledAt}`, type,
+      title: 'Lịch khám đã được chuyển', message, createdAt: appointment.rescheduledAt },
+    appointment, place, schedule, message);
+  }
+
+  if (status === 'Không đến khám') {
+    const message = 'Phòng khám đã ghi nhận bạn không đến lịch khám. Nếu bạn đã có mặt, vui lòng liên hệ quầy tiếp nhận để kiểm tra lại.';
+    return notificationPayload({ id: `no_show:${key}`, type: 'no_show', title: 'Thông báo không đến khám', message, createdAt: now.toISOString() },
+      appointment, place, schedule, message);
+  }
+
   if (status === 'Đã hủy') {
     return notificationPayload({
       id: `cancelled:${key}`,
@@ -145,8 +164,8 @@ function makeNotification(type, appointment, now) {
       title: 'Lịch khám đã hoàn tất',
       message: `Phiếu khám tại ${place} đã được cập nhật trạng thái hoàn tất.`,
       createdAt: now.toISOString(),
-    }, appointment, place, schedule, `Phiếu khám tại ${place} đã được ghi nhận hoàn tất. Khi cơ sở y tế cập nhật kết quả, bạn có thể xem lại trong phiếu khám điện tử.`, [
-      'Theo dõi phần kết quả trong phiếu khám điện tử để xem cập nhật mới.',
+    }, appointment, place, schedule, `Phiếu khám tại ${place} đã được ghi nhận hoàn tất. Bạn có thể xem kết quả khám và hướng dẫn chăm sóc trong phiếu khám điện tử.`, [
+      'Nếu có thắc mắc về kết quả, hãy liên hệ phòng khám.',
     ]);
   }
 
@@ -162,19 +181,41 @@ function makeNotification(type, appointment, now) {
   ]);
 }
 
-function buildNotifications(appointments, user) {
+export function buildNotifications(appointments, user) {
   const now = new Date();
   const readIds = readReadIds(user);
   const notifications = [];
 
-  mergeAppointments(appointments).forEach((appointment) => {
+  appointments.forEach((appointment) => {
     const key = appointmentKey(appointment);
     if (!key) return;
     notifications.push(makeNotification('confirmed', appointment, now));
 
+    (appointment.specialtyResults || []).forEach((result, index) => {
+      if (!result?.completedAt) return;
+      const place = result.specialtyName || displayPlace(appointment);
+      const doctor = result.doctorName || 'Bác sĩ điều trị';
+      const schedule = displayTime(appointment);
+      const notification = notificationPayload({
+        id: `specialty_result:${key}:${result.stage ?? index}:${result.completedAt}`,
+        type: 'specialty_result',
+        title: 'Đã có kết quả khám chuyên khoa',
+        message: `${doctor} đã lưu kết quả khám tại ${place}.`,
+        createdAt: result.completedAt,
+      }, appointment, place, schedule,
+      `Bác sĩ ${doctor} đã lưu kết quả khám chuyên khoa ${place} vào hồ sơ điện tử của bạn.`,
+      ['Mở Hồ sơ khám điện tử và xem mục “Kết quả khám chuyên khoa” của lịch này.']);
+      notifications.push(notification);
+    });
+
+    if (appointment.rescheduledAt && appointment.status === 'Đã đặt lịch') notifications.push(makeNotification('rescheduled', appointment, now));
+
+    if (appointment.clinicianAbsent && ['Đã đặt lịch','Đã xác nhận'].includes(appointment.status)) notifications.push(makeNotification('doctor_absent', appointment, now));
+    else if (appointment.delayMinutes > 0 && ['Đã đặt lịch','Đã xác nhận'].includes(appointment.status)) notifications.push(makeNotification('doctor_delay', appointment, now));
+
     const appointmentDate = parseAppointmentDate(appointment);
     const hoursUntil = appointmentDate ? (appointmentDate.getTime() - now.getTime()) / 36e5 : Infinity;
-    if (appointment?.status !== 'Đã hủy' && hoursUntil >= 0 && hoursUntil <= 24) {
+    if (appointment?.status === 'Đã đặt lịch' && !appointment.clinicianAbsent && hoursUntil >= 0 && hoursUntil <= 24) {
       notifications.push(makeNotification('reminder', appointment, now));
     }
   });
@@ -182,19 +223,6 @@ function buildNotifications(appointments, user) {
   return notifications
     .map((item) => ({ ...item, read: readIds.has(item.id) }))
     .sort((a, b) => Number(a.read) - Number(b.read) || b.createdAt.localeCompare(a.createdAt));
-}
-
-export async function loadNotifications(user) {
-  const localAppointments = readLocalAppointments(user);
-  if (!user) return buildNotifications(localAppointments, user);
-
-  try {
-    const apiAppointments = await listAppointments(user);
-    const appointments = saveLocalAppointments(user, mergeAppointments([...(apiAppointments || []), ...localAppointments]));
-    return buildNotifications(appointments, user);
-  } catch {
-    return buildNotifications(localAppointments, user);
-  }
 }
 
 export function markNotificationsRead(user, notificationIds) {

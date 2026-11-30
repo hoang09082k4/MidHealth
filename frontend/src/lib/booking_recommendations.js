@@ -165,7 +165,7 @@ export function analyzeSymptoms(text, specialties = []) {
 
   if (!deduplicatedGroups.length && !urgent.some(item => item.level === 'emergency')) {
     const general = findCatalogSpecialty(['noi tong quat', 'noi khoa'], names);
-    if (general) deduplicatedGroups.push({ id: 'general-fallback', area: 'Chưa xác định rõ chuyên khoa', specialty: general, isFallback: true, detail: 'Chưa nhận diện được chuyên khoa từ mô tả. Nội tổng quát có thể đánh giá ban đầu nếu tình trạng ổn định; phòng khám sẽ hướng dẫn chuyển khám khi cần.' });
+    if (general) deduplicatedGroups.push({ id: 'general-fallback', area: 'Chưa xác định rõ triệu chứng', specialty: general, isFallback: true, detail: 'Chưa nhận diện được triệu chứng từ mô tả. Nội tổng quát có thể đánh giá ban đầu nếu tình trạng ổn định; phòng khám sẽ hướng dẫn chuyển khám khi cần.' });
   }
   return { groups: deduplicatedGroups, urgent, multipleAreas: deduplicatedGroups.length > 1, hasInput: true };
 }

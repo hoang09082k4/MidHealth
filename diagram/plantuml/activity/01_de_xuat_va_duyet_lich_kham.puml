@@ -1,0 +1,79 @@
+@startuml
+title Activity Diagram 01 — Đề xuất và duyệt lịch khám
+scale max 1200 width
+
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #F4F8FC
+  BorderColor #176BDD
+  FontName Arial
+  FontSize 14
+  DiamondBackgroundColor #FFF4D6
+  DiamondBorderColor #C58A00
+  StartColor #18794E
+  EndColor #B42318
+}
+
+|Bác sĩ|
+start
+repeat
+  :01. Nhập ngày giờ, chuyên khoa/dịch vụ,
+  thời lượng 60–120 phút/lượt và sức chứa;
+  |Website|
+  :02. Kiểm tra trường bắt buộc,
+  định dạng ngày giờ và sức chứa;
+repeat while (Dữ liệu chưa hợp lệ?) is (Có) not (Không)
+
+|Trưởng khoa|
+:03. Đối chiếu lịch bác sĩ,
+nhân lực, giờ trùng và sức chứa;
+if (Quyết định?) then (Từ chối)
+  :04. Ghi lý do từ chối;
+  |Website|
+  :05. Thông báo bác sĩ;
+  stop
+elseif (Cần chỉnh sửa?) then (Trả lại)
+  :06. Ghi lý do và trả đề xuất
+  về bác sĩ để chỉnh sửa;
+  |Bác sĩ|
+  :07. Cập nhật đề xuất;
+  |Website|
+  :08. Kiểm tra lại dữ liệu;
+  while (Dữ liệu chưa hợp lệ?) is (Có)
+    :09. Thông báo trường cần sửa;
+    |Bác sĩ|
+    :10. Sửa thông tin;
+    |Website|
+    :11. Kiểm tra lại dữ liệu;
+  endwhile (Hợp lệ)
+  |Trưởng khoa|
+  :12. Rà soát lại đề xuất;
+  if (Duyệt sau khi sửa?) then (Không)
+    :13. Ghi lý do từ chối;
+    |Website|
+    :14. Thông báo bác sĩ;
+    stop
+  else (Có)
+    :15. Ghi nhận người duyệt
+    và thời điểm;
+  endif
+else (Duyệt)
+  :16. Ghi nhận người duyệt
+  và thời điểm;
+endif
+
+|Website|
+:17. Công bố khung giờ đã duyệt;
+:18. Chỉ nhận đặt khi khung giờ mở
+và còn sức chứa;
+if (Khung giờ đã có lịch hẹn?) then (Có)
+  |Trưởng khoa|
+  :19. Trưởng khoa/Nhân viên xác định
+  lịch bị ảnh hưởng, liên hệ người bệnh
+  và ghi nhận phương án xử lý;
+else (Không)
+  :20. Hoàn tất mở khung giờ;
+endif
+stop
+
+@enduml

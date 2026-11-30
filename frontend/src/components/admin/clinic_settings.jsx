@@ -105,7 +105,15 @@ export default function ClinicSettings({ profile, request, uploadImage, onSaved 
         {!logoDataUrl && form.logo !== defaultClinic.logo && <button className="clinic-logo-reset" type="button" disabled={busy || logoLoading} onClick={() => change('logo', defaultClinic.logo)}>Khôi phục logo MidHealth</button>}
       </div>
       <label>Giới thiệu<textarea maxLength={5000} rows="4" value={form.intro || ''} onChange={event => change('intro', event.target.value)} /></label>
-      <label>Tỷ lệ tiền cọc (%)<input type="number" required min="1" max="100" step="1" value={form.depositPercent ?? 30} onChange={event => change('depositPercent', Number(event.target.value))} /><small className="clinic-settings-help">Tỷ lệ này dùng để tính tiền cọc hiển thị khi đặt lịch.</small></label>
+      <div className="clinic-deposit-setting">
+        <label htmlFor="clinic-deposit-percent">Tỷ lệ tiền cọc (%)</label>
+        <input id="clinic-deposit-percent" type="number" required min="1" max="100" step="1" value={form.depositPercent ?? 30} onChange={event => change('depositPercent', event.target.value === '' ? '' : Number(event.target.value))} />
+        <div className="clinic-deposit-presets" role="group" aria-label="Mức tỷ lệ cọc gợi ý">
+          {[10, 20, 30, 50, 100].map(percent => <button key={percent} type="button" aria-pressed={Number(form.depositPercent) === percent} onClick={() => change('depositPercent', percent)}>{percent}%</button>)}
+        </div>
+        <small className="clinic-settings-help">Mặc định 30%. Chọn mức gợi ý hoặc nhập tỷ lệ từ 1% đến 100%. Tỷ lệ mới áp dụng cho lịch được tạo sau khi lưu; lịch đã tạo giữ nguyên khoản cọc ban đầu.</small>
+        <small className="clinic-settings-help">Ví dụ phí khám 250.000 ₫: tiền cọc hiện tại là {Number.isInteger(Number(form.depositPercent)) && Number(form.depositPercent) >= 1 && Number(form.depositPercent) <= 100 ? `${Math.ceil(250000 * Number(form.depositPercent) / 100).toLocaleString('vi-VN')} ₫` : '—'}.</small>
+      </div>
       <fieldset className="clinic-form-wide">
         <legend>Giờ mở cửa phòng khám</legend>
         {form.hours.map((hour, index) => <div className="clinic-hours-row" key={index}><input required maxLength={100} aria-label="Ngày mở cửa" placeholder="Thứ 2 - Thứ 6" value={hour.label || ''} onChange={event => change('hours', form.hours.map((item, i) => i === index ? { ...item, label: event.target.value } : item))} /><input required maxLength={100} aria-label="Khung giờ mở cửa" placeholder="07:30 - 12:00, 13:30 - 17:00" value={hour.time || ''} onChange={event => change('hours', form.hours.map((item, i) => i === index ? { ...item, time: event.target.value } : item))} /><button type="button" onClick={() => change('hours', form.hours.filter((_, i) => i !== index))}>Xóa</button></div>)}

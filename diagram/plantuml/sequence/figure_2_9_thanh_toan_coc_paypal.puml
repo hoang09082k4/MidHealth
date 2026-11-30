@@ -1,0 +1,49 @@
+@startuml
+title Thanh toán và đối soát tiền cọc PayPal trong MidHealth
+autonumber
+skinparam monochrome true
+skinparam shadowing false
+actor "Bệnh nhân" as Patient
+boundary "Website / Trình duyệt" as UI
+control "API MidHealth" as API
+participant "PayPal" as PayPal
+database "Supabase PostgreSQL" as DB
+
+== 1 · Tạo đơn và duyệt thanh toán ==
+Patient -> UI: Chọn thanh toán tiền cọc
+UI -> API: POST /api/payments/paypal/create-order
+API -> DB: Kiểm tra lịch và khoản cọc cần thu
+API -> PayPal: Tạo đơn thanh toán PayPal
+PayPal --> API: Trả mã đơn và liên kết duyệt
+API -> DB: Ghi khoản cọc đang chờ xử lý
+API --> UI: Trả liên kết để mở PayPal
+Patient -> PayPal: Duyệt thanh toán trên PayPal
+== 2 · Xác nhận thu tiền và cập nhật lịch ==
+PayPal --> UI: Chuyển trình duyệt về URL trả kết quả
+UI -> API: GET /api/payments/paypal/return
+API -> PayPal: Yêu cầu thu tiền (capture)
+PayPal --> API: Trả kết quả thu tiền
+opt PayPal xác nhận đã thu tiền
+API -> DB: Ghi khoản cọc đã thanh toán và gọi confirm_clinic_deposit
+DB --> API: Trả kết quả xác nhận lịch
+end
+alt Khoản cọc và lịch hẹn đã được xác nhận
+API --> UI: Chuyển về website với trạng thái thành công
+UI --> Patient: Hiển thị lịch đã xác nhận
+else Chưa rõ kết quả hoặc cần đối soát
+API --> UI: Chuyển về website với trạng thái chờ hoặc cần kiểm tra
+UI --> Patient: Hiển thị thông báo theo kết quả hiện tại
+end
+== 3 · Đối soát giao dịch đang chờ ==
+opt Còn giao dịch cần đối soát
+API -> PayPal: Tra cứu trạng thái đơn PayPal
+PayPal --> API: Trả trạng thái đơn và kết quả thu tiền
+alt Đã thu tiền
+API -> DB: Ghi nhận khoản cọc và xác nhận lịch
+else Đơn PayPal đã bị hủy (VOIDED)
+API -> DB: Hủy lịch chưa thanh toán và giải phóng chỗ
+else Đơn vẫn đang chờ
+API -> DB: Giữ lịch chờ đối soát
+end
+end
+@enduml

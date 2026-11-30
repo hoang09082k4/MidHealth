@@ -54,6 +54,7 @@ test('health distinguishes Firebase client configuration from Admin SDK credenti
   assert.equal(res.status, 200);
   assert.equal(typeof res.body.firebaseClient, 'string');
   assert.equal(typeof res.body.firebaseAdmin, 'string');
+  assert.equal(res.body.paypal, 'incomplete-config');
   assert.equal(Object.hasOwn(res.body, 'firebase'), false);
   assert.ok(!Object.values(res.body).includes('connected'));
 });

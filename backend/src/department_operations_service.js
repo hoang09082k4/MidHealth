@@ -25,7 +25,7 @@ async function getHeadContext(user) {
 async function readTeam(specialtyId) {
   const { data, error } = await supabase.from('doctors')
     .select('id,full_name,is_active')
-    .eq('clinic_owned', true).eq('is_active', true).eq('is_demo', false)
+    .eq('clinic_owned', true).eq('is_active', true)
     .eq('specialty_id', specialtyId).order('full_name');
   return error ? { error } : { team: data || [] };
 }

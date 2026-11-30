@@ -55,7 +55,7 @@ create table if not exists public.patient_profiles (
 create table if not exists public.patient_medical_profiles (
   id uuid primary key default gen_random_uuid(),
   owner_profile_id uuid not null references public.patient_profiles(id) on delete cascade,
-  relationship text not null default 'TÃ´i',
+  relationship text not null default 'Tôi',
   full_name text not null,
   phone text not null,
   date_of_birth date not null,
@@ -117,16 +117,18 @@ create table if not exists public.doctors (
   is_active boolean not null default true,
   homepage_featured boolean not null default true,
   homepage_order integer not null default 100 check (homepage_order >= 0),
+  is_demo boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   clinic_owned boolean not null default true,
-  is_demo boolean not null default false,
   notice text,
+  clinical_workflow_notes text not null default '',
   unavailable_note text,
   unavailable_from date,
   unavailable_to date,
   check ((unavailable_from is null and unavailable_to is null) or (unavailable_from is not null and unavailable_to is not null and unavailable_from <= unavailable_to))
 );
+alter table public.doctors add column if not exists clinical_workflow_notes text not null default '';
 
 create table if not exists public.appointment_slots (
   id uuid primary key default gen_random_uuid(),
@@ -142,6 +144,34 @@ create table if not exists public.appointment_slots (
   updated_at timestamptz not null default now(),
   check (end_time is null or end_time > start_time)
 );
+
+create table if not exists public.doctor_schedule_proposals (
+  id uuid primary key default gen_random_uuid(),
+  doctor_id uuid not null references public.doctors(id),
+  requested_by uuid not null references public.app_users(id),
+  slot_id uuid references public.appointment_slots(id),
+  parent_proposal_id uuid references public.doctor_schedule_proposals(id),
+  action text not null check (action in ('create','update')),
+  slot_date date not null,
+  start_time time not null,
+  end_time time not null,
+  capacity integer not null check (capacity between 1 and 100),
+  status text not null default 'pending' check (status in ('pending','returned','approved','rejected')),
+  decision_note text,
+  decided_by uuid references public.app_users(id),
+  decided_at timestamptz,
+  published_slot_id uuid references public.appointment_slots(id),
+  submitted_at timestamptz not null default now(),
+  check (end_time > start_time),
+  check ((action = 'create' and slot_id is null) or (action = 'update' and slot_id is not null)),
+  check ((status = 'pending' and decided_by is null and decided_at is null)
+    or (status <> 'pending' and decided_by is not null and decided_at is not null))
+);
+create index if not exists doctor_schedule_proposals_doctor_status_idx
+  on public.doctor_schedule_proposals(doctor_id,status,submitted_at desc);
+alter table public.doctor_schedule_proposals enable row level security;
+revoke all on public.doctor_schedule_proposals from public, anon, authenticated;
+grant all on public.doctor_schedule_proposals to service_role;
 
 create table if not exists public.appointments (
   id uuid primary key default gen_random_uuid(),
@@ -172,11 +202,13 @@ create table if not exists public.appointments (
   updated_at timestamptz not null default now(),
   appointment_start_time time,
   appointment_end_time time,
+  follow_up_from_appointment_id uuid references public.appointments(id),
   doctor_name_text text,
   specialty_text text,
   workplace_text text,
   clinic_snapshot jsonb
 );
+alter table public.appointments add column if not exists follow_up_from_appointment_id uuid references public.appointments(id);
 
 create table if not exists public.appointment_attachments (
   id uuid primary key default gen_random_uuid(),
@@ -448,6 +480,24 @@ drop trigger if exists guard_booked_clinic_slot on public.appointment_slots;
 create trigger guard_booked_clinic_slot before update or delete on public.appointment_slots
 for each row execute function public.guard_booked_clinic_slot();
 
+create or replace function public.prevent_overlapping_active_clinic_slots()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.is_active and new.end_time is not null then
+    perform pg_advisory_xact_lock(hashtextextended(new.doctor_id::text || ':' || new.slot_date::text, 0));
+  end if;
+  if new.is_active and new.end_time is not null and exists (
+    select 1 from public.appointment_slots s
+    where s.doctor_id = new.doctor_id and s.slot_date = new.slot_date and s.is_active
+      and s.end_time is not null and s.id <> new.id
+      and s.start_time < new.end_time and s.end_time > new.start_time
+  ) then raise exception 'Overlapping active clinic schedule'; end if;
+  return new;
+end $$;
+drop trigger if exists prevent_overlapping_active_clinic_slots on public.appointment_slots;
+create trigger prevent_overlapping_active_clinic_slots before insert or update of doctor_id,slot_date,start_time,end_time,is_active
+on public.appointment_slots for each row execute function public.prevent_overlapping_active_clinic_slots();
+
 revoke execute on function public.claim_appointment_slot(uuid), public.release_appointment_slot(uuid),
   public.transition_clinic_appointment(uuid, uuid, uuid, text), public.cancel_clinic_unpaid_appointment(uuid, text),
   public.allocate_queue_number() from public, anon, authenticated;
@@ -549,6 +599,13 @@ begin
   select * into patient from public.patient_medical_profiles
     where id = requested.patient_medical_profile_id and owner_profile_id = requested.owner_profile_id for share;
   if not found then raise exception 'Patient profile does not belong to appointment owner'; end if;
+  if requested.follow_up_from_appointment_id is not null and not exists (
+    select 1 from public.appointments source
+      join public.appointment_clinical_notes note on note.appointment_id=source.id
+    where source.id=requested.follow_up_from_appointment_id
+      and source.owner_profile_id=patient.owner_profile_id and source.status='completed'
+      and note.follow_up_date is not null
+  ) then raise exception 'Follow-up source is not an eligible visit'; end if;
   select * into slot from public.claim_appointment_slot(requested.appointment_slot_id);
   if not found then raise exception 'Slot is unavailable' using errcode = 'P0001'; end if;
   -- The slot row remains locked until both appointment and ticket are committed.
@@ -570,12 +627,12 @@ begin
   insert into public.appointments (
     owner_profile_id, patient_medical_profile_id, appointment_slot_id, appointment_type,
     doctor_id, specialty_id, appointment_date, appointment_time, appointment_start_time,
-    appointment_end_time, appointment_time_text, patient_name, patient_phone, reason, note,
+    appointment_end_time, follow_up_from_appointment_id, appointment_time_text, patient_name, patient_phone, reason, note,
     status, insurance_used, insurance_type, insurance_rate, original_amount, insurance_discount,
     final_amount, deposit_amount, payment_status, workplace_text, clinic_snapshot, doctor_name_text, specialty_text
   ) values (
     patient.owner_profile_id, patient.id, slot.id, 'doctor', requested.doctor_id, requested.specialty_id,
-    slot.slot_date, slot.start_time, slot.start_time, slot.end_time, requested.appointment_time_text,
+    slot.slot_date, slot.start_time, slot.start_time, slot.end_time, requested.follow_up_from_appointment_id, requested.appointment_time_text,
     patient.full_name, patient.phone, requested.reason, requested.note, case when fee=0 then 'confirmed' else 'pending' end,
     coalesce(requested.insurance_used,false), requested.insurance_type, 0, fee, 0, fee, ceil(fee*deposit_percent/100),
     case when fee = 0 then 'paid' else 'unpaid' end, requested.workplace_text, requested.clinic_snapshot,
@@ -613,10 +670,17 @@ create table if not exists public.appointment_clinical_notes (
   diagnosis text not null check (char_length(trim(diagnosis)) between 2 and 2000),
   care_plan text not null check (char_length(trim(care_plan)) between 10 and 4000),
   follow_up text,
+  follow_up_date date,
+  follow_up_purpose text,
+  follow_up_instructions text,
   allergies_reviewed boolean not null default false,
   entered_by uuid not null references public.app_users(id),
   entered_at timestamptz not null default now()
 );
+alter table public.appointment_clinical_notes
+  add column if not exists follow_up_date date,
+  add column if not exists follow_up_purpose text,
+  add column if not exists follow_up_instructions text;
 alter table public.appointment_clinical_notes enable row level security;
 revoke all on public.appointment_clinical_notes from public, anon, authenticated;
 grant all on public.appointment_clinical_notes to service_role;
@@ -641,7 +705,9 @@ create table public.clinical_encounters (
   specialty_id uuid not null references public.clinic_specialties(id),
   doctor_id uuid not null references public.doctors(id),
   referred_slot_id uuid references public.appointment_slots(id) on delete set null,
-  status text not null default 'waiting' check (status in ('waiting','completed')),
+  status text not null default 'waiting' check (status in ('waiting','in_progress','completed')),
+  accepted_by uuid references public.app_users(id),
+  accepted_at timestamptz,
   symptoms text,
   provisional_diagnosis text,
   completed_by uuid references public.app_users(id),
@@ -649,6 +715,10 @@ create table public.clinical_encounters (
   created_at timestamptz not null default now(),
   unique (appointment_id, stage)
 );
+alter table public.clinical_encounters add column if not exists accepted_by uuid references public.app_users(id);
+alter table public.clinical_encounters add column if not exists accepted_at timestamptz;
+alter table public.clinical_encounters drop constraint if exists clinical_encounters_status_check;
+alter table public.clinical_encounters add constraint clinical_encounters_status_check check (status in ('waiting','in_progress','completed'));
 create index clinical_encounters_doctor_waiting_idx on public.clinical_encounters(doctor_id,status);
 create index clinical_encounters_referral_slot_idx on public.clinical_encounters(referred_slot_id) where referred_slot_id is not null;
 alter table public.clinical_encounters enable row level security;
@@ -662,6 +732,7 @@ create table public.prescription_items (
   dosage text not null check (char_length(trim(dosage)) between 2 and 200),
   frequency text not null check (char_length(trim(frequency)) between 2 and 200),
   duration text not null check (char_length(trim(duration)) between 2 and 200),
+  route text check (route is null or char_length(trim(route)) between 2 and 120),
   quantity integer not null check (quantity between 1 and 1000),
   entered_by uuid not null references public.app_users(id),
   created_at timestamptz not null default now()
@@ -678,6 +749,49 @@ create table public.clinical_material_usage (
   entered_by uuid not null references public.app_users(id),
   created_at timestamptz not null default now()
 );
+
+create table if not exists public.doctor_clinical_catalog (
+  id uuid primary key default gen_random_uuid(),
+  item_type text not null check (item_type in ('medicine','material')),
+  scope_type text not null check (scope_type in ('doctor','specialty')),
+  doctor_id uuid references public.doctors(id) on delete cascade,
+  specialty_id uuid references public.clinic_specialties(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 2 and 200),
+  active_ingredient text check (active_ingredient is null or char_length(active_ingredient) <= 300),
+  strength text check (strength is null or char_length(strength) <= 120),
+  dosage_form text check (dosage_form is null or char_length(dosage_form) <= 120),
+  route text check (route is null or char_length(route) <= 120),
+  reference_code text check (reference_code is null or char_length(reference_code) <= 160),
+  reference_source text check (reference_source is null or char_length(reference_source) <= 300),
+  is_active boolean not null default true,
+  created_by uuid not null references public.app_users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((scope_type = 'doctor' and doctor_id is not null and specialty_id is null)
+      or (scope_type = 'specialty' and doctor_id is null and specialty_id is not null))
+);
+create unique index if not exists doctor_clinical_catalog_doctor_unique_idx
+  on public.doctor_clinical_catalog(doctor_id,item_type,lower(name),lower(coalesce(strength,''))) where doctor_id is not null;
+create unique index if not exists doctor_clinical_catalog_specialty_unique_idx
+  on public.doctor_clinical_catalog(specialty_id,item_type,lower(name),lower(coalesce(strength,''))) where specialty_id is not null;
+create index if not exists doctor_clinical_catalog_scope_idx
+  on public.doctor_clinical_catalog(item_type,specialty_id,doctor_id,is_active,name);
+create trigger set_doctor_clinical_catalog_updated_at before update on public.doctor_clinical_catalog
+  for each row execute function public.set_updated_at();
+alter table public.doctor_clinical_catalog enable row level security;
+revoke all on public.doctor_clinical_catalog from public, anon, authenticated;
+grant all on public.doctor_clinical_catalog to service_role;
+alter table public.prescription_items
+  add column if not exists medicine_catalog_item_id uuid references public.doctor_clinical_catalog(id) on delete set null,
+  add column if not exists active_ingredient text,
+  add column if not exists strength text,
+  add column if not exists dosage_form text,
+  add column if not exists reference_code text;
+alter table public.prescription_items add constraint prescription_items_catalog_details_check
+  check ((active_ingredient is null or char_length(active_ingredient) <= 300)
+    and (strength is null or char_length(strength) <= 120)
+    and (dosage_form is null or char_length(dosage_form) <= 120)
+    and (reference_code is null or char_length(reference_code) <= 160));
 alter table public.clinical_material_usage enable row level security;
 revoke all on public.clinical_material_usage from public, anon, authenticated;
 grant all on public.clinical_material_usage to service_role;
@@ -746,7 +860,7 @@ grant execute on function public.claim_appointment_emails(integer) to service_ro
 
 create or replace function public.check_in_clinic_appointment(appointment_id_value uuid, patient_name_value text, birth_date_value date, actor_id_value uuid)
 returns setof public.appointments language plpgsql security definer set search_path = public as $$
-declare a public.appointments; p public.patient_medical_profiles;
+declare a public.appointments; p public.patient_medical_profiles; head_doctor_id uuid;
 begin
   select * into a from public.appointments where id=appointment_id_value for update;
   if not found then return; end if;
@@ -758,9 +872,19 @@ begin
     raise exception 'Patient identity does not match';
   end if;
   if a.checked_in_at is not null then return next a; return; end if;
+  select d.id into head_doctor_id
+    from public.doctors d
+    join public.app_users u on u.doctor_id=d.id
+    where d.specialty_id=a.specialty_id and d.is_active and d.clinic_owned
+      and u.role='head' and u.status='active'
+    order by u.created_at,d.id
+    limit 1;
+  if head_doctor_id is null then
+    raise exception 'No active department head is configured for this specialty';
+  end if;
   update public.appointments set checked_in_at=now(),checked_in_by=actor_id_value where id=a.id returning * into a;
   insert into public.clinical_encounters(appointment_id,stage,specialty_id,doctor_id)
-    values(a.id,1,a.specialty_id,a.doctor_id) on conflict (appointment_id,stage) do nothing;
+    values(a.id,1,a.specialty_id,head_doctor_id) on conflict (appointment_id,stage) do nothing;
   return next a;
 end $$;
 revoke execute on function public.check_in_clinic_appointment(uuid,text,date,uuid) from public, anon, authenticated;
@@ -902,7 +1026,7 @@ begin
     where id=d.id returning * into d;
   if enabled_value then
     update public.appointments set clinician_absent=true,absence_source='schedule',delay_minutes=0,
-      delay_note='BÃ¡c sÄ© váº¯ng máº·t; phÃ²ng khÃ¡m sáº½ liÃªn há»‡ Ä‘á»ƒ Ä‘á»•i lá»‹ch hoáº·c há»§y.'
+      delay_note='Bác sĩ vắng mặt; phòng khám sẽ liên hệ để đổi lịch hoặc hủy.'
       where doctor_id=d.id and appointment_date between start_date_value and end_date_value
         and status in ('pending','confirmed') and not clinician_absent;
   end if;
@@ -1067,7 +1191,7 @@ begin
   saved := public.create_clinic_booking(jsonb_build_object(
     'owner_profile_id',patient.owner_profile_id,'patient_medical_profile_id',patient.id,
     'appointment_slot_id',slot.id,'doctor_id',slot.doctor_id,'specialty_id',slot.specialty_id,
-    'final_amount',fee,'reason',left(coalesce(reason_value,'ÄÄƒng kÃ½ táº¡i quáº§y'),2000)));
+    'final_amount',fee,'reason',left(coalesce(reason_value,'Đăng ký tại quầy'),2000)));
   saved_id := (saved->'appointment'->>'id')::uuid;
   if fee > 0 then
     insert into public.payments(appointment_id,owner_profile_id,amount,method,provider,status,paid_at,raw_payload)
@@ -1097,13 +1221,36 @@ begin
   insert into public.patient_profiles(firebase_uid,app_user_id,email,full_name,phone,date_of_birth,gender)
     values(firebase_uid_value,account_id,lower(trim(email_value)),trim(name_value),trim(phone_value),birth_date_value,gender_value) returning id into owner_id;
   insert into public.patient_medical_profiles(owner_profile_id,relationship,full_name,phone,date_of_birth,gender,email,is_primary,medical_history,blood_group,allergies)
-    values(owner_id,'TÃ´i',trim(name_value),trim(phone_value),birth_date_value,gender_value,lower(trim(email_value)),true,
+    values(owner_id,'Tôi',trim(name_value),trim(phone_value),birth_date_value,gender_value,lower(trim(email_value)),true,
       nullif(trim(coalesce(history_value,'')),''),nullif(trim(coalesce(blood_group_value,'')),''),nullif(trim(coalesce(allergies_value,'')),''))
     returning id into medical_id;
   return jsonb_build_object('patientId',medical_id,'accountId',account_id);
 end $$;
 revoke execute on function public.create_counter_patient(uuid,text,text,text,text,date,text,text,text,text) from public, anon, authenticated;
 grant execute on function public.create_counter_patient(uuid,text,text,text,text,date,text,text,text,text) to service_role;
+
+create or replace function public.accept_clinic_encounter(encounter_id_value uuid, actor_id_value uuid)
+returns setof public.clinical_encounters language plpgsql security definer set search_path = public as $$
+declare e public.clinical_encounters; a public.appointments; actor public.app_users;
+begin
+  select * into e from public.clinical_encounters where id=encounter_id_value for update;
+  if not found then return; end if;
+  select * into a from public.appointments where id=e.appointment_id for update;
+  select * into actor from public.app_users where id=actor_id_value;
+  if not found or actor.role not in ('doctor','head') or actor.status <> 'active' or actor.doctor_id is distinct from e.doctor_id then
+    raise exception 'Only the assigned specialist can accept this patient';
+  end if;
+  if e.status='in_progress' then return next e; return; end if;
+  if e.status <> 'waiting' or a.status <> 'confirmed' or a.checked_in_at is null
+    or a.appointment_date <> (now() at time zone 'Asia/Ho_Chi_Minh')::date then
+    raise exception 'Patient is not ready for examination';
+  end if;
+  update public.clinical_encounters set status='in_progress',accepted_by=actor_id_value,accepted_at=now()
+    where id=e.id returning * into e;
+  return next e;
+end $$;
+revoke execute on function public.accept_clinic_encounter(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.accept_clinic_encounter(uuid,uuid) to service_role;
 
 create or replace function public.record_specialty_exam(encounter_id_value uuid, actor_id_value uuid,
   symptoms_value text, diagnosis_value text, next_specialty_id_value uuid default null,
@@ -1119,7 +1266,7 @@ begin
   if not found or actor.role not in ('doctor','head') or actor.status <> 'active' or actor.doctor_id is distinct from e.doctor_id then
     raise exception 'Only the assigned specialist can record this exam';
   end if;
-  if e.status <> 'waiting' or a.status <> 'confirmed' or a.checked_in_at is null then raise exception 'Exam is not ready'; end if;
+  if e.status <> 'in_progress' or a.status <> 'confirmed' or a.checked_in_at is null then raise exception 'Doctor must accept the patient before recording the examination'; end if;
   if a.appointment_date <> (now() at time zone 'Asia/Ho_Chi_Minh')::date then raise exception 'Exam must occur on appointment day'; end if;
   if char_length(trim(coalesce(symptoms_value,''))) < 5 or char_length(trim(coalesce(diagnosis_value,''))) < 2
     or char_length(symptoms_value) > 4000 or char_length(diagnosis_value) > 2000 then raise exception 'Exam details are incomplete'; end if;
@@ -1140,7 +1287,7 @@ begin
     select s.* into target_slot from public.appointment_slots s
       join public.doctors d on d.id=s.doctor_id
       where s.id=next_slot_id_value and s.specialty_id=next_specialty_id_value
-        and d.specialty_id=next_specialty_id_value and d.is_active and d.clinic_owned and not d.is_demo
+        and d.specialty_id=next_specialty_id_value and d.is_active and d.clinic_owned
         and s.slot_date=a.appointment_date and s.is_active
       for update of s;
     if target_slot.id is null then raise exception 'The selected referral time is no longer available'; end if;
@@ -1171,9 +1318,10 @@ grant execute on function public.record_specialty_exam(uuid,uuid,text,text,uuid,
 
 create or replace function public.finalize_clinic_visit(appointment_id_value uuid, actor_id_value uuid,
   summary_value text, diagnosis_value text, care_plan_value text, follow_up_value text,
+  follow_up_date_value date, follow_up_purpose_value text, follow_up_instructions_value text,
   allergies_reviewed_value boolean, medicines_value jsonb, materials_value jsonb)
 returns setof public.appointments language plpgsql security definer set search_path = public as $$
-declare a public.appointments; actor public.app_users; medicine jsonb; material jsonb;
+declare a public.appointments; actor public.app_users; medicine jsonb; material jsonb; catalog_item public.doctor_clinical_catalog;
 begin
   select * into a from public.appointments where id=appointment_id_value for update;
   if not found then return; end if;
@@ -1183,10 +1331,17 @@ begin
     then raise exception 'Only the department head may finalize this visit'; end if;
   if a.status <> 'confirmed' or a.checked_in_at is null then raise exception 'Visit is not ready'; end if;
   if not exists(select 1 from public.clinical_encounters where appointment_id=a.id and status='completed')
-    or exists(select 1 from public.clinical_encounters where appointment_id=a.id and status='waiting')
+    or exists(select 1 from public.clinical_encounters where appointment_id=a.id and status in ('waiting','in_progress'))
     then raise exception 'All specialist results are required'; end if;
   if char_length(trim(coalesce(summary_value,''))) < 10 or char_length(trim(coalesce(diagnosis_value,''))) < 2
     or char_length(trim(coalesce(care_plan_value,''))) < 10 then raise exception 'Final diagnosis is incomplete'; end if;
+  if (follow_up_date_value is null) <> (nullif(trim(coalesce(follow_up_purpose_value,'')),'') is null)
+    or (follow_up_date_value is null) <> (nullif(trim(coalesce(follow_up_instructions_value,'')),'') is null)
+    then raise exception 'Follow-up date, purpose and instructions must be completed together'; end if;
+  if follow_up_date_value is not null and follow_up_date_value < (now() at time zone 'Asia/Ho_Chi_Minh')::date
+    then raise exception 'Follow-up date cannot be in the past'; end if;
+  if char_length(coalesce(follow_up_purpose_value,'')) > 1000 or char_length(coalesce(follow_up_instructions_value,'')) > 2000
+    or char_length(coalesce(follow_up_value,'')) > 2000 then raise exception 'Follow-up details are too long'; end if;
   if jsonb_typeof(coalesce(medicines_value,'[]'::jsonb)) <> 'array' then raise exception 'Prescription is invalid'; end if;
   if jsonb_array_length(coalesce(medicines_value,'[]'::jsonb)) > 30 then raise exception 'Prescription is invalid'; end if;
   if jsonb_typeof(coalesce(materials_value,'[]'::jsonb)) <> 'array' then raise exception 'Material usage is invalid'; end if;
@@ -1198,6 +1353,19 @@ begin
       or char_length(trim(coalesce(medicine->>'dosage',''))) not between 2 and 200
       or char_length(trim(coalesce(medicine->>'frequency',''))) not between 2 and 200
       or char_length(trim(coalesce(medicine->>'duration',''))) not between 2 and 200 then raise exception 'Prescription is invalid'; end if;
+    if nullif(trim(coalesce(medicine->>'route','')),'') is not null
+      and char_length(trim(medicine->>'route')) > 120 then raise exception 'Prescription route is invalid'; end if;
+    if char_length(coalesce(medicine->>'activeIngredient','')) > 300
+      or char_length(coalesce(medicine->>'strength','')) > 120
+      or char_length(coalesce(medicine->>'dosageForm','')) > 120
+      or char_length(coalesce(medicine->>'referenceCode','')) > 160 then raise exception 'Prescription medicine details are invalid'; end if;
+    if nullif(medicine->>'catalogItemId','') is not null then
+      if (medicine->>'catalogItemId') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then raise exception 'Prescription catalog item is invalid'; end if;
+      select * into catalog_item from public.doctor_clinical_catalog where id=(medicine->>'catalogItemId')::uuid
+        and item_type='medicine' and is_active
+        and ((scope_type='doctor' and doctor_id=actor.doctor_id) or (scope_type='specialty' and specialty_id=a.specialty_id));
+      if not found then raise exception 'Prescription catalog item is not available to this department'; end if;
+    end if;
     if coalesce(medicine->>'quantity','') !~ '^[0-9]+$' then raise exception 'Prescription is invalid'; end if;
     if (medicine->>'quantity')::numeric not between 1 and 1000 then raise exception 'Prescription is invalid'; end if;
   end loop;
@@ -1206,11 +1374,11 @@ begin
     if coalesce(material->>'quantity','') !~ '^[0-9]+$' then raise exception 'Material usage is invalid'; end if;
     if (material->>'quantity')::numeric not between 1 and 10000 then raise exception 'Material usage is invalid'; end if;
   end loop;
-  insert into public.appointment_clinical_notes(appointment_id,clinician_name,summary,diagnosis,care_plan,follow_up,allergies_reviewed,entered_by)
-    values(a.id,coalesce(actor.full_name,(select full_name from public.doctors where id=actor.doctor_id)),trim(summary_value),trim(diagnosis_value),trim(care_plan_value),trim(follow_up_value),coalesce(allergies_reviewed_value,false),actor_id_value);
+  insert into public.appointment_clinical_notes(appointment_id,clinician_name,summary,diagnosis,care_plan,follow_up,follow_up_date,follow_up_purpose,follow_up_instructions,allergies_reviewed,entered_by)
+    values(a.id,coalesce(actor.full_name,(select full_name from public.doctors where id=actor.doctor_id)),trim(summary_value),trim(diagnosis_value),trim(care_plan_value),trim(follow_up_value),follow_up_date_value,nullif(trim(coalesce(follow_up_purpose_value,'')),''),nullif(trim(coalesce(follow_up_instructions_value,'')),''),coalesce(allergies_reviewed_value,false),actor_id_value);
   for medicine in select value from jsonb_array_elements(coalesce(medicines_value,'[]'::jsonb)) loop
-    insert into public.prescription_items(appointment_id,medicine_name,dosage,frequency,duration,quantity,entered_by)
-      values(a.id,medicine->>'name',medicine->>'dosage',medicine->>'frequency',medicine->>'duration',(medicine->>'quantity')::integer,actor_id_value);
+    insert into public.prescription_items(appointment_id,medicine_catalog_item_id,medicine_name,active_ingredient,strength,dosage_form,reference_code,dosage,frequency,duration,route,quantity,entered_by)
+      values(a.id,nullif(medicine->>'catalogItemId','')::uuid,medicine->>'name',nullif(trim(coalesce(medicine->>'activeIngredient','')),''),nullif(trim(coalesce(medicine->>'strength','')),''),nullif(trim(coalesce(medicine->>'dosageForm','')),''),nullif(trim(coalesce(medicine->>'referenceCode','')),''),medicine->>'dosage',medicine->>'frequency',medicine->>'duration',nullif(trim(coalesce(medicine->>'route','')),''),(medicine->>'quantity')::integer,actor_id_value);
   end loop;
   for material in select value from jsonb_array_elements(coalesce(materials_value,'[]'::jsonb)) loop
     insert into public.clinical_material_usage(appointment_id,material_name,quantity,entered_by)
@@ -1218,8 +1386,72 @@ begin
   end loop;
   return query select * from public.transition_clinic_appointment(a.id,null,null,'completed');
 end $$;
+revoke execute on function public.finalize_clinic_visit(uuid,uuid,text,text,text,text,date,text,text,boolean,jsonb,jsonb) from public, anon, authenticated;
+grant execute on function public.finalize_clinic_visit(uuid,uuid,text,text,text,text,date,text,text,boolean,jsonb,jsonb) to service_role;
+
+create or replace function public.finalize_clinic_visit(appointment_id_value uuid, actor_id_value uuid,
+  summary_value text, diagnosis_value text, care_plan_value text, follow_up_value text,
+  allergies_reviewed_value boolean, medicines_value jsonb, materials_value jsonb)
+returns setof public.appointments language sql security definer set search_path = public as $$
+  select * from public.finalize_clinic_visit(appointment_id_value, actor_id_value, summary_value,
+    diagnosis_value, care_plan_value, follow_up_value, null::date, null::text, null::text,
+    allergies_reviewed_value, medicines_value, materials_value)
+$$;
 revoke execute on function public.finalize_clinic_visit(uuid,uuid,text,text,text,text,boolean,jsonb,jsonb) from public, anon, authenticated;
 grant execute on function public.finalize_clinic_visit(uuid,uuid,text,text,text,text,boolean,jsonb,jsonb) to service_role;
+
+create or replace function public.review_doctor_schedule_proposal(
+  proposal_id_value uuid, actor_id_value uuid, decision_value text, note_value text
+) returns setof public.doctor_schedule_proposals
+language plpgsql security definer set search_path = public as $$
+declare proposal public.doctor_schedule_proposals; actor public.app_users; doctor public.doctors;
+  target_slot public.appointment_slots; referral_count integer := 0; used_capacity integer := 0;
+begin
+  if decision_value not in ('approved','returned','rejected') then raise exception 'Invalid schedule decision'; end if;
+  if decision_value in ('returned','rejected') and char_length(trim(coalesce(note_value,''))) < 5 then
+    raise exception 'A reason is required when returning or rejecting a proposal';
+  end if;
+  if char_length(coalesce(note_value,'')) > 1000 then raise exception 'Decision note is too long'; end if;
+  select * into actor from public.app_users where id=actor_id_value and status='active';
+  if not found or actor.role <> 'head' or actor.doctor_id is null then raise exception 'Only an active department head can review a schedule proposal'; end if;
+  select * into proposal from public.doctor_schedule_proposals where id=proposal_id_value for update;
+  if not found or proposal.status <> 'pending' then raise exception 'Schedule proposal is no longer pending'; end if;
+  select * into doctor from public.doctors where id=proposal.doctor_id and clinic_owned;
+  if not found or doctor.specialty_id is distinct from (select specialty_id from public.doctors where id=actor.doctor_id and clinic_owned) then
+    raise exception 'Schedule proposal is outside the reviewer specialty';
+  end if;
+  if decision_value = 'approved' then
+    if not doctor.is_active then raise exception 'Cannot publish a schedule for an inactive doctor'; end if;
+    if proposal.slot_date < (now() at time zone 'Asia/Ho_Chi_Minh')::date
+      or (proposal.slot_date = (now() at time zone 'Asia/Ho_Chi_Minh')::date
+        and proposal.start_time <= (now() at time zone 'Asia/Ho_Chi_Minh')::time) then raise exception 'Schedule proposal is no longer in the future'; end if;
+    if doctor.unavailable_from is not null and proposal.slot_date between doctor.unavailable_from and doctor.unavailable_to then
+      raise exception 'Doctor is marked unavailable on the requested date';
+    end if;
+    if proposal.action = 'update' then
+      select * into target_slot from public.appointment_slots where id=proposal.slot_id and doctor_id=proposal.doctor_id for update;
+      if not found then raise exception 'Proposed schedule slot no longer exists'; end if;
+      select count(*) into referral_count from public.clinical_encounters where referred_slot_id=target_slot.id;
+      used_capacity := target_slot.booked_count + referral_count;
+      if used_capacity > 0 and (proposal.slot_date <> target_slot.slot_date
+        or proposal.start_time <> target_slot.start_time or proposal.end_time <> target_slot.end_time
+        or proposal.capacity < used_capacity) then raise exception 'A slot with bookings cannot be moved or reduced below its reserved capacity'; end if;
+      update public.appointment_slots set slot_date=proposal.slot_date,start_time=proposal.start_time,
+        end_time=proposal.end_time,capacity=proposal.capacity where id=target_slot.id returning * into target_slot;
+    else
+      insert into public.appointment_slots(doctor_id,specialty_id,slot_date,start_time,end_time,capacity,is_active)
+        values(doctor.id,doctor.specialty_id,proposal.slot_date,proposal.start_time,proposal.end_time,proposal.capacity,true)
+        returning * into target_slot;
+    end if;
+  end if;
+  update public.doctor_schedule_proposals set status=decision_value,
+    decision_note=nullif(trim(coalesce(note_value,'')),''),decided_by=actor.id,decided_at=now(),
+    published_slot_id=case when decision_value='approved' then target_slot.id else null end
+    where id=proposal.id returning * into proposal;
+  return next proposal;
+end $$;
+revoke execute on function public.review_doctor_schedule_proposal(uuid,uuid,text,text) from public, anon, authenticated;
+grant execute on function public.review_doctor_schedule_proposal(uuid,uuid,text,text) to service_role;
 
 create or replace function public.complete_clinic_visit(appointment_id_value uuid, clinician_name_value text,
   summary_value text, diagnosis_value text, care_plan_value text, follow_up_value text, actor_id_value uuid)

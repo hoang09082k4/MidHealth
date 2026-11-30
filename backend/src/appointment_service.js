@@ -1,6 +1,5 @@
 import { logAdminEvent } from './admin_audit_service.js';
 import { getClinic } from './clinic_service.js';
-import { demoMode } from './catalog_service.js';
 import { clinicDateTime, isFutureBooking, resolveConsultationFee, validDate, validateBookingPatient } from './booking_policy.js';
 import nodemailer from 'nodemailer';
 import { claimWalkInPatientProfile, linkPatientProfileToAppUser, upsertAppUser } from './account_service.js';
@@ -532,9 +531,9 @@ export async function listDoctorSlots(doctorId, options = {}) {
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     })();
 
-    const { data: activeDoctor, error: doctorError } = await supabase.from('doctors').select('id, unavailable_from, unavailable_to, is_demo').eq('id', doctorId).eq('clinic_owned', true).eq('is_active', true).maybeSingle();
+    const { data: activeDoctor, error: doctorError } = await supabase.from('doctors').select('id, unavailable_from, unavailable_to').eq('id', doctorId).eq('clinic_owned', true).eq('is_active', true).maybeSingle();
     if (doctorError) throw doctorError;
-    if (!activeDoctor || (!demoMode() && activeDoctor.is_demo)) return { ok: false, status: 404, data: { message: 'Bác sĩ hiện không nhận đặt lịch.' } };
+    if (!activeDoctor) return { ok: false, status: 404, data: { message: 'Bác sĩ hiện không nhận đặt lịch.' } };
     const data = (await fetchDoctorSlotRows(
       doctorId,
       fromDate,
@@ -659,6 +658,9 @@ export function mapAppointmentResponse(appointment, ticket, input = {}) {
 
   return {
     id: appointment.id,
+    doctorId: appointment.doctor_id || '',
+    specialtyId: appointment.specialty_id || '',
+    appointmentSlotId: appointment.appointment_slot_id || '',
     type: appointment.appointment_type,
     rawStatus: appointment.status,
     status: appointment.status === 'pending' ? 'Chờ thanh toán cọc'
@@ -731,8 +733,12 @@ export function mapAppointmentResponse(appointment, ticket, input = {}) {
       diagnosis: appointment.appointment_clinical_notes.diagnosis,
       carePlan: appointment.appointment_clinical_notes.care_plan,
       followUp: appointment.appointment_clinical_notes.follow_up,
+      followUpDate: appointment.appointment_clinical_notes.follow_up_date || null,
+      followUpPurpose: appointment.appointment_clinical_notes.follow_up_purpose || '',
+      followUpInstructions: appointment.appointment_clinical_notes.follow_up_instructions || '',
       enteredAt: appointment.appointment_clinical_notes.entered_at,
     } : null,
+    followUpFromAppointmentId: appointment.follow_up_from_appointment_id || null,
     specialtyResults: (appointment.clinical_encounters || [])
       .filter(encounter => encounter.status === 'completed')
       .map(encounter => {
@@ -757,8 +763,10 @@ export function mapAppointmentResponse(appointment, ticket, input = {}) {
       .filter(entry => String(entry.content || '').startsWith('Hồ sơ sức khỏe được cập nhật sau lượt khám chuyên khoa:'))
       .map(entry => ({ authorName: entry.author_name || 'Bác sĩ', content: entry.content, createdAt: entry.created_at })),
     prescription: (appointment.prescription_items || []).map(item => ({
-      medicineName: item.medicine_name, dosage: item.dosage, frequency: item.frequency,
-      duration: item.duration, quantity: item.quantity,
+      medicineName: item.medicine_name, activeIngredient: item.active_ingredient || '',
+      strength: item.strength || '', dosageForm: item.dosage_form || '',
+      referenceCode: item.reference_code || '', dosage: item.dosage, frequency: item.frequency,
+      duration: item.duration, route: item.route || '', quantity: item.quantity,
     })),
   };
 }
@@ -775,7 +783,7 @@ export async function createAppointment(firebaseUser, payload = {}) {
     if ((payload.type && payload.type !== 'doctor') || payload.facilityId || payload.hospitalId || payload.clinicId) {
       return { ok: false, status: 400, data: { message: 'Vui lòng chọn bác sĩ của phòng khám.' } };
     }
-    if (!doctor?.id || !doctor.is_active || !doctor.clinic_owned || (!demoMode() && doctor.is_demo) || !isUuid(payload.appointmentSlotId)) {
+    if (!doctor?.id || !doctor.is_active || !doctor.clinic_owned || !isUuid(payload.appointmentSlotId)) {
       return { ok: false, status: 400, data: { message: 'Bác sĩ hoặc khung giờ khám không hợp lệ.' } };
     }
     const clinic = await getClinic();
@@ -830,6 +838,19 @@ export async function createAppointment(firebaseUser, payload = {}) {
       if (error) throw error;
       if (!owned) return { ok: false, status: 403, data: { message: 'Bạn không có quyền sử dụng hồ sơ bệnh nhân này.' } };
     }
+    const followUpFromAppointmentId = payload.followUpFromAppointmentId || null;
+    if (followUpFromAppointmentId) {
+      if (!isUuid(followUpFromAppointmentId) || !isUuid(patient.id)) return { ok: false, status: 400, data: { message: 'Lịch tái khám cần liên kết với hồ sơ bệnh nhân đã lưu.' } };
+      const { data: previous, error: previousError } = await supabase.from('appointments').select('id')
+        .eq('id', followUpFromAppointmentId).eq('owner_profile_id', owner.id)
+        .eq('patient_medical_profile_id', patient.id).eq('status', 'completed').maybeSingle();
+      if (previousError) throw previousError;
+      if (!previous) return { ok: false, status: 403, data: { message: 'Không tìm thấy lần khám trước trong hồ sơ đã chọn.' } };
+      const { data: recommendation, error: recommendationError } = await supabase.from('appointment_clinical_notes')
+        .select('follow_up_date,follow_up_purpose,follow_up_instructions').eq('appointment_id', previous.id).maybeSingle();
+      if (recommendationError) throw recommendationError;
+      if (!recommendation?.follow_up_date) return { ok: false, status: 409, data: { message: 'Lần khám trước chưa có chỉ định tái khám được lưu cấu trúc.' } };
+    }
     let appointmentSlot = null;
     if (doctor?.id) {
       let slots = [];
@@ -881,6 +902,7 @@ export async function createAppointment(firebaseUser, payload = {}) {
       owner_profile_id: owner?.id || null,
       patient_medical_profile_id: isUuid(patient.id) ? patient.id : null,
       appointment_slot_id: appointmentSlot?.id || null,
+      follow_up_from_appointment_id: followUpFromAppointmentId,
       appointment_type: 'doctor',
       workplace_text: clinic.name,
       clinic_snapshot: clinic,
@@ -976,12 +998,24 @@ export async function listAppointments(firebaseUser) {
       for (let offset = 0; offset < appointments.length; offset += 100) {
         let lastPrescriptionId = null;
         for (;;) {
-          let query = supabase.from('prescription_items')
-            .select('id,appointment_id,medicine_name,dosage,frequency,duration,quantity')
-            .in('appointment_id', appointments.slice(offset, offset + 100).map(appointment => appointment.id))
-            .order('id', { ascending: true }).limit(500);
-          if (lastPrescriptionId) query = query.gt('id', lastPrescriptionId);
-          const { data: items, error: prescriptionError } = await query;
+          const appointmentIds = appointments.slice(offset, offset + 100).map(appointment => appointment.id);
+          const loadItems = (select) => {
+            let query = supabase.from('prescription_items').select(select)
+              .in('appointment_id', appointmentIds).order('id', { ascending: true }).limit(500);
+            if (lastPrescriptionId) query = query.gt('id', lastPrescriptionId);
+            return query;
+          };
+          let { data: items, error: prescriptionError } = await loadItems(
+            'id,appointment_id,medicine_catalog_item_id,medicine_name,active_ingredient,strength,dosage_form,reference_code,dosage,frequency,duration,route,quantity',
+          );
+          // Some deployed databases predate the clinical catalog columns. Keep
+          // appointment history readable while those installations are upgraded.
+          if (prescriptionError?.code === '42703'
+            && String(prescriptionError.message || '').includes('prescription_items.')) {
+            ({ data: items, error: prescriptionError } = await loadItems(
+              'id,appointment_id,medicine_name,dosage,frequency,duration,quantity',
+            ));
+          }
           // Older installations may not have applied the Word workflow migration yet.
           if (prescriptionError && !['PGRST205', '42P01'].includes(prescriptionError.code)) throw prescriptionError;
           if (prescriptionError) break;

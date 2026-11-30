@@ -1,0 +1,38 @@
+@startuml
+title Thêm hồ sơ người khám trong MidHealth
+autonumber
+skinparam monochrome true
+skinparam shadowing false
+actor "Bệnh nhân" as Patient
+boundary "Giao diện Web" as UI
+control "API MidHealth" as API
+participant "Firebase Authentication" as Firebase
+database "Supabase PostgreSQL" as DB
+
+Patient -> UI: Chọn thêm hồ sơ khám điện tử
+UI --> Patient: Hiển thị biểu mẫu hồ sơ
+Patient -> UI: Nhập thông tin người khám và lưu
+UI -> API: POST /api/patient/profiles kèm Firebase ID Token
+API -> Firebase: Xác minh Firebase ID Token
+Firebase --> API: Trả kết quả xác thực
+API -> DB: Tra cứu tài khoản để kiểm tra quyền bệnh nhân
+alt Có quyền truy cập
+API -> API: Kiểm tra dữ liệu hồ sơ
+alt Dữ liệu hợp lệ và lưu thành công
+API -> DB: Xác định hồ sơ chủ tài khoản
+API -> DB: Thêm patient_medical_profiles gắn với owner_profile_id
+DB --> API: Trả bản ghi hồ sơ mới
+opt Có thông tin người giám hộ hợp lệ
+API -> DB: Ghi thông tin vào patient_guardians
+end
+API --> UI: 201 Created · Hồ sơ mới
+UI --> Patient: Cập nhật danh sách hồ sơ người khám
+else Thông tin hồ sơ không hợp lệ hoặc có lỗi khi lưu
+API --> UI: Trả thông báo lỗi
+UI --> Patient: Hiển thị lỗi trên biểu mẫu
+end
+else Phiên đăng nhập không hợp lệ hoặc thiếu quyền
+API --> UI: Từ chối yêu cầu lưu
+UI --> Patient: Hiển thị thông báo
+end
+@enduml

@@ -1,0 +1,63 @@
+@startuml
+title Activity Diagram 02 — Đăng ký tài khoản người bệnh
+
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #F4F8FC
+  BorderColor #176BDD
+  FontName Arial
+  FontSize 13
+  DiamondBackgroundColor #FFF4D6
+  DiamondBorderColor #C58A00
+  StartColor #18794E
+  EndColor #B42318
+}
+
+|Người bệnh|
+start
+:01. Mở chức năng Đăng ký;
+repeat
+  :02. Nhập email, mật khẩu,
+  họ tên, ngày sinh, số điện thoại
+  và thông tin theo biểu mẫu;
+  |Website|
+  :03. Kiểm tra dữ liệu bắt buộc,
+  định dạng và email đã tồn tại;
+  |Người bệnh|
+repeat while (Thiếu hoặc sai thông tin?) is (Có) not (Không)
+
+|Website|
+if (Email đã được dùng?) then (Có)
+  :04. Thông báo email đã tồn tại;
+  :05. Hướng dẫn đăng nhập
+  hoặc khôi phục mật khẩu;
+  stop
+else (Không)
+  :06. Tạo yêu cầu xác minh;
+endif
+
+repeat
+  |Website|
+  :07. Gửi mã OTP đến email;
+  |Người bệnh|
+  :08. Nhập mã OTP;
+  |Website|
+  :09. Kiểm tra mã, thời hạn
+  và số lần thử;
+repeat while (OTP sai/hết hạn và còn quyền gửi lại?) is (Có) not (Không)
+
+if (OTP hợp lệ?) then (Có)
+  :10. Đánh dấu email đã xác minh;
+  :11. Kích hoạt tài khoản;
+  :12. Tạo/liên kết hồ sơ người bệnh;
+  :13. Gửi thông báo đăng ký thành công;
+  |Người bệnh|
+  :14. Đăng nhập và bổ sung
+  hồ sơ sức khỏe khi cần;
+  stop
+else (Không)
+  :15. Thông báo không thể xác minh;
+  :16. Giữ tài khoản chưa kích hoạt;
+  stop
+endif
+@enduml

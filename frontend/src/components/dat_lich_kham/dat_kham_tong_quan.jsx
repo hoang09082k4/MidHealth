@@ -20,11 +20,14 @@ function TrangDatKhamTongQuan({ catalog = fallbackCatalog, initialSpecialty, act
     listAppointments(user).then(items => {
       if (!active) return;
       const catalogNames = new Set([...catalog.specialties.map(item => item.name), ...catalog.doctors.map(item => item.specialty)].filter(Boolean));
-      const recommendations = (items || []).filter(item => item.rawStatus === 'completed' && item.visitResult?.followUp?.trim())
+      const recommendations = (items || []).filter(item => item.rawStatus === 'completed' && item.visitResult?.followUpDate && item.visitResult?.followUpPurpose?.trim() && item.visitResult?.followUpInstructions?.trim())
         .slice(0, 30).map(item => ({
           id: item.id,
+          doctorId: item.doctorId,
           patientName: item.patientName,
-          instruction: item.visitResult.followUp.trim(),
+          followUpDate: item.visitResult.followUpDate,
+          purpose: item.visitResult.followUpPurpose.trim(),
+          instruction: item.visitResult.followUpInstructions.trim(),
           specialty: [...catalogNames].find(name => normalizeText(name) === normalizeText(item.department)) || '',
           date: item.dateValue,
         })).slice(0, 3);
@@ -48,7 +51,10 @@ function TrangDatKhamTongQuan({ catalog = fallbackCatalog, initialSpecialty, act
     {recentFollowUps.length > 0 && <section className="booking-personal-followups" aria-labelledby="booking-followup-title">
       <h2 id="booking-followup-title">Nhắc theo dặn dò từ lần khám trước</h2>
       <p>Chỉ hiển thị nội dung bác sĩ đã ghi trong hồ sơ của bạn. Nếu cần tái khám, bạn có thể xem lại chuyên khoa đã khám.</p>
-      {recentFollowUps.map(item => <article key={item.id}><div><strong>{item.patientName || 'Hồ sơ bệnh nhân'}{item.specialty ? ` · ${item.specialty}` : ''}{item.date ? ` · Ngày khám ${item.date.split('-').reverse().join('/')}` : ''}</strong><p>{item.instruction}</p></div>{item.specialty && <button type="button" className="clinic-secondary" onClick={() => { setSpecialty(item.specialty); setPage(1); }}>Xem chuyên khoa</button>}</article>)}
+      {recentFollowUps.map(item => {
+        const previousDoctor = catalog.doctors.find(doctor => doctor.id === item.doctorId && doctor.bookable !== false);
+        return <article key={item.id}><div><strong>{item.patientName || 'Hồ sơ bệnh nhân'}{item.specialty ? ` · ${item.specialty}` : ''} · Dự kiến tái khám {item.followUpDate.split('-').reverse().join('/')}</strong><p><b>Mục đích:</b> {item.purpose}</p><p>{item.instruction}</p></div>{previousDoctor && <button type="button" className="clinic-primary" onClick={() => onBookDoctor?.(previousDoctor, `Tái khám ${item.followUpDate}: ${item.purpose}. ${item.instruction}`, item.id)}>Đặt lịch tái khám</button>}{item.specialty && !previousDoctor && <button type="button" className="clinic-secondary" onClick={() => { setSpecialty(item.specialty); setPage(1); }}>Xem chuyên khoa</button>}</article>;
+      })}
     </section>}
     <p className="clinic-result-count" role="status">{doctors.length} bác sĩ{specialty ? ` · ${specialty}` : ' của phòng khám'}</p>
     {doctors.length ? <div className="doctor-directory-grid">{doctors.slice((page - 1) * 12, page * 12).map(doctor => <TheBacSi key={doctor.id} doctor={doctor} onBook={onBookDoctor} />)}</div>

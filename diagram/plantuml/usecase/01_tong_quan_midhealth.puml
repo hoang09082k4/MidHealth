@@ -1,12 +1,18 @@
 @startuml
-left to right direction
+top to bottom direction
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam linetype polyline
 skinparam ArrowThickness 1
-skinparam nodesep 40
-skinparam ranksep 40
+skinparam nodesep 28
+skinparam ranksep 32
 skinparam actorStyle stickman
+skinparam packageStyle rectangle
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #777777
+  FontColor #000000
+}
 skinparam actor {
   BackgroundColor #FFFFFF
   BorderColor #000000
@@ -18,39 +24,103 @@ skinparam usecase {
   FontColor #000000
   ArrowColor #000000
 }
-title Xây dựng website đặt lịch khám trực tuyến
+title Tổng quan hệ thống MidHealth
 
-actor "Bệnh nhân /\nKhách truy cập" as Patient
-actor "Nhân viên" as Staff
-actor "Nhân sự chuyên môn\n(bác sĩ, trưởng khoa)" as ClinicalStaff
-actor "Admin" as Admin
+actor "Khách truy cập" as Visitor
+actor "Bệnh nhân" as Patient
+actor "Nhân viên tiếp nhận" as Staff
+actor "Bác sĩ chuyên khoa" as Specialist
+actor "Bác sĩ trưởng khoa" as Head
+actor "Quản trị viên" as Admin
 
-usecase "Tìm kiếm phòng khám,\ndịch vụ và bác sĩ" as Browse
-usecase "Đăng ký / đăng nhập\ncổng bệnh nhân" as PatientAccess
-usecase "Đăng nhập\nnhân viên" as StaffLogin
-usecase "Đăng nhập\nchuyên môn" as ClinicalLogin
-usecase "Đăng nhập\nquản trị" as AdminLogin
-usecase "Đặt lịch khám" as Booking
-usecase "Theo dõi lịch hẹn,\nphiếu khám và số khám" as PatientVisits
-usecase "Tiếp nhận bệnh nhân\ntại quầy" as FrontDesk
-usecase "Khám và hoàn tất\nhồ sơ chuyên môn" as ClinicalCare
-usecase "Điều phối hoạt động\nchuyên khoa" as Operations
-usecase "Quản trị phòng khám" as Administer
-usecase "Xem và xuất báo cáo" as Reports
+Patient --|> Visitor
 
+rectangle "Hệ thống Đặt lịch và Quản lý Khám bệnh MidHealth" {
+  package "Phân hệ Bệnh nhân" {
+    usecase "Tra cứu phòng khám,\ndịch vụ và bác sĩ" as Browse
+    usecase "Đăng ký / đăng nhập\ntài khoản bệnh nhân" as PatientAccess
+    usecase "Quản lý hồ sơ\nngười khám" as Profiles
+    usecase "Đặt lịch khám\ntrực tuyến" as Booking
+    usecase "Theo dõi lịch hẹn,\nphiếu khám và số khám" as PatientVisits
+    usecase "Xem kết quả khám\nvà đơn thuốc" as Results
+  }
+
+  package "Phân hệ Tiếp nhận" {
+    usecase "Đăng ký khám\ntại quầy" as CounterBooking
+    usecase "Tra cứu hồ sơ và\nxác minh người bệnh" as ResolvePatient
+    usecase "Check-in và đưa bệnh nhân\nvào hàng chờ trưởng khoa" as CheckIn
+    usecase "Ghi nhận tiền cọc\ntại quầy" as Deposit
+  }
+
+  package "Phân hệ Chuyên môn và Điều phối" {
+    usecase "Xem hàng chờ và\ndanh sách lượt khám" as Schedule
+    usecase "Tiếp nhận, đánh giá\nsơ bộ và phân luồng" as HeadTriage
+    usecase "Tiếp nhận, khám và\nghi kết quả chuyên khoa" as SpecialistCare
+    usecase "Chuyển bệnh nhân đến\nchuyên khoa tiếp theo" as ReferSpecialty
+    usecase "Lưu kết quả và bàn giao\nvề trưởng khoa" as ReturnToHead
+    usecase "Xem kết quả chuyên khoa\nđã được bàn giao" as ReviewResults
+    usecase "Trưởng khoa tổng hợp,\nkết luận và hoàn tất hồ sơ" as FinalizeVisit
+    usecase "Kê đơn thuốc và lưu\nkế hoạch tái khám" as Prescription
+    usecase "Quản lý lịch khám,\nhồ sơ bác sĩ và dịch vụ" as ManageClinic
+    usecase "Điều phối công việc\ntrong khoa" as Operations
+  }
+
+  package "Phân hệ Quản trị" {
+    usecase "Quản lý tài khoản\nvà phân quyền" as Accounts
+    usecase "Quản lý phòng khám,\nchuyên khoa và chi phí" as Catalog
+    usecase "Theo dõi, điều chỉnh\nlịch hẹn" as AppointmentAdmin
+    usecase "Xem và xuất\nbáo cáo hoạt động" as Reports
+  }
+}
+
+Visitor --> Browse
 Patient --> PatientAccess
-Patient --> Browse
-Staff --> StaffLogin
-ClinicalStaff --> ClinicalLogin
-Admin --> AdminLogin
-PatientAccess --> Booking
-PatientAccess --> PatientVisits
-StaffLogin --> FrontDesk
-ClinicalLogin --> ClinicalCare
-ClinicalLogin --> Operations
-ClinicalLogin --> Reports
-AdminLogin --> Administer
-AdminLogin --> Operations
-AdminLogin --> Reports
+Patient --> Profiles
+Patient --> Booking
+Patient --> PatientVisits
+Patient --> Results
+
+Staff --> CounterBooking
+Staff --> CheckIn
+CounterBooking ..> ResolvePatient : <<include>>
+Deposit ..> CounterBooking : <<extend>>\n[khi cần thu cọc]
+
+Head --> Schedule
+Head --> HeadTriage
+Head --> ReviewResults
+Head --> FinalizeVisit
+Head --> ManageClinic
+Head --> Operations
+Specialist --> Schedule
+Specialist --> SpecialistCare
+Specialist --> ReturnToHead
+Specialist --> ManageClinic
+ReferSpecialty ..> SpecialistCare : <<extend>>\n[khi cần chuyển tiếp]
+ReferSpecialty ..> HeadTriage : <<extend>>\n[khi đánh giá ban đầu cần khám khoa khác]
+Prescription ..> FinalizeVisit : <<extend>>\n[khi có chỉ định]
+
+Admin --> Accounts
+Admin --> Catalog
+Admin --> AppointmentAdmin
+Admin --> Reports
+
+note right of HeadTriage
+  Check-in tạo lượt chờ trưởng khoa.
+  Trưởng khoa đánh giá ban đầu,
+  sau đó chuyển khoa nếu cần.
+end note
+
+note right of ReturnToHead
+  Khi bác sĩ chuyên khoa lưu kết quả,
+  lượt khám hoàn tất và kết quả hiện
+  trong hồ sơ để trưởng khoa tổng hợp.
+  Chỉ kết luận khi mọi lượt khám và
+  chỉ định cần thiết đã được xử lý.
+end note
+
+note bottom of PatientAccess
+  Các thao tác nội bộ yêu cầu đăng nhập;
+  chức năng hiển thị theo vai trò.
+end note
 
 @enduml

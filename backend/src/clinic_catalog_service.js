@@ -80,7 +80,7 @@ export async function getClinicCatalogAdmin(user) {
   const access = await requireRoles(user, [APP_ROLES.ADMIN]); if (!access.ok) return access;
   if (!hasSupabaseConfig) return fail('Chưa kết nối dữ liệu phòng khám.', 503);
   const [doctors, specialties] = await Promise.all([
-    supabase.from('doctors').select('id, full_name, title, specialty_id, avatar_url, intro, years_experience, consultation_fee, workplace_text, is_active, is_demo, homepage_featured, homepage_order').eq('clinic_owned', true).order('full_name'),
+    supabase.from('doctors').select('id, full_name, title, specialty_id, avatar_url, intro, years_experience, consultation_fee, workplace_text, is_active, homepage_featured, homepage_order').eq('clinic_owned', true).order('full_name'),
     supabase.from('clinic_specialties').select('id, name, image_url, is_active, consultation_fee').eq('clinic_owned', true).order('name'),
   ]);
   if (doctors.error || specialties.error) return fail('Không thể tải danh mục phòng khám.', 503);
@@ -123,7 +123,7 @@ export async function saveClinicCatalogEntry(user, payload) {
       years_experience: payload.yearsExperience === '' || payload.yearsExperience === undefined ? null : Number(payload.yearsExperience),
       consultation_fee: payload.consultationFee === '' || payload.consultationFee === undefined ? null : Number(payload.consultationFee),
       homepage_featured: payload.homepageFeatured ?? existing?.homepage_featured ?? true, homepage_order: payload.homepageOrder ?? existing?.homepage_order ?? 100,
-      is_demo: payload.isDemo ?? existing?.is_demo ?? false });
+    });
   } else Object.assign(row, { name: clean(payload.name), image_url: clean(payload.image) || null, consultation_fee: payload.consultationFee ?? existing?.consultation_fee ?? 180000 });
   if (!existing) row.slug = `${slug(payload.name) || payload.kind}-${crypto.randomUUID().slice(0, 8)}`;
   const query = existing ? supabase.from(table).update(row).eq('id', existing.id).eq('clinic_owned', true) : supabase.from(table).insert(row);

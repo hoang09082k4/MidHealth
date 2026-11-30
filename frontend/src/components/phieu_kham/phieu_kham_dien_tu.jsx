@@ -287,6 +287,7 @@ function PhieuKhamChiTiet({ appointment, compact = false }) {
       <section>
         <h4>Thông tin đặt khám</h4>
         <HienThiDongPhieu rows={bookingRows} />
+        {appointment.status === 'Đã đặt lịch' && <p>Sau khi check-in, bác sĩ trưởng của chuyên khoa đã đặt sẽ tiếp nhận và đánh giá ban đầu. Nếu cần, bác sĩ sẽ chuyển hồ sơ đến chuyên khoa phù hợp; bác sĩ trưởng xem kết quả để kết luận và kê đơn.</p>}
         {appointment.status === 'Đã đặt lịch' && <p>Vui lòng đến trước giờ hẹn khoảng 15 phút. Nếu dự kiến trễ, hãy liên hệ phòng khám; sau 15 phút kể từ giờ hẹn cộng thời gian bác sĩ trễ đã thông báo, phòng khám có thể ghi nhận không đến nếu bạn chưa check-in.</p>}
       </section>
 
@@ -310,6 +311,9 @@ function PhieuKhamChiTiet({ appointment, compact = false }) {
           ['Tóm tắt lần khám', appointment.visitResult.summary],
           ['Kết luận', appointment.visitResult.diagnosis],
           ['Điều trị và chăm sóc', appointment.visitResult.carePlan],
+          ['Ngày tái khám dự kiến', appointment.visitResult.followUpDate?.split('-').reverse().join('/')],
+          ['Mục đích tái khám', appointment.visitResult.followUpPurpose],
+          ['Hướng dẫn tái khám', appointment.visitResult.followUpInstructions],
           ['Tái khám và lưu ý', appointment.visitResult.followUp],
         ].filter(([, value]) => value)} /> : appointment.specialtyResults?.length
           ? <div className="empty-result"><span>▤</span><small>Đã có kết quả chuyên khoa bên dưới. Kết luận chung sẽ hiển thị sau khi bác sĩ hoàn tất hồ sơ.</small></div>
@@ -342,7 +346,7 @@ function PhieuKhamChiTiet({ appointment, compact = false }) {
         </article>)}
       </section>}
       {appointment.visitResult && <section><h4>Đơn thuốc</h4>{appointment.prescription?.length
-        ? <ul>{appointment.prescription.map((item, index) => <li key={`${item.medicineName}-${index}`}><strong>{item.medicineName}</strong>: {item.dosage}, {item.frequency}, {item.duration}; số lượng {item.quantity}.</li>)}</ul>
+        ? <ul>{appointment.prescription.map((item, index) => <li key={`${item.medicineName}-${index}`}><strong>{item.medicineName}</strong>{item.activeIngredient ? ` · Hoạt chất: ${item.activeIngredient}` : ''}{item.strength ? ` · Hàm lượng: ${item.strength}` : ''}{item.dosageForm ? ` · Dạng: ${item.dosageForm}` : ''}: {item.dosage}, {item.frequency}, {item.duration}{item.route ? `, đường dùng: ${item.route}` : ''}; số lượng {item.quantity}{item.referenceCode ? ` · Mã/SĐK: ${item.referenceCode}` : ''}.</li>)}</ul>
         : <p>Bác sĩ không kê thuốc trong lần khám này.</p>}</section>}
     </article>
   );

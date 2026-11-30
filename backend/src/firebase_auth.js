@@ -2,7 +2,9 @@ import { config } from './config.js';
 import { hasSupabaseConfig, supabase } from './supabase.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase_admin_auth.js';
 
-const FIREBASE_AUTH_BASE_URL = 'https://identitytoolkit.googleapis.com/v1';
+const FIREBASE_AUTH_BASE_URL = config.firebaseAuthEmulatorHost
+  ? `http://${config.firebaseAuthEmulatorHost.replace(/^https?:\/\//, '').replace(/\/$/, '')}/identitytoolkit.googleapis.com/v1`
+  : 'https://identitytoolkit.googleapis.com/v1';
 
 export const hasFirebaseConfig = Boolean(config.firebaseApiKey);
 

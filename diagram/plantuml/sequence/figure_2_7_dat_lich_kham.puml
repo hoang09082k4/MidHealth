@@ -1,0 +1,36 @@
+@startuml
+title Đặt lịch khám trực tuyến trong MidHealth
+autonumber
+skinparam monochrome true
+skinparam shadowing false
+actor "Bệnh nhân" as Patient
+boundary "Giao diện Web" as UI
+control "API MidHealth" as API
+database "Supabase PostgreSQL" as DB
+
+Patient -> UI: Chọn hồ sơ, bác sĩ, ngày và giờ khám
+Patient -> UI: Gửi yêu cầu đặt lịch
+UI -> API: POST /api/appointments kèm Firebase ID Token
+API -> API: Xác minh tài khoản và quyền sử dụng hồ sơ
+alt Tài khoản và hồ sơ hợp lệ
+API -> DB: RPC create_clinic_booking
+DB -> DB: Kiểm tra khung giờ và số chỗ còn lại
+alt Đặt lịch thành công
+DB -> DB: Giữ chỗ, ghi lịch hẹn và phiếu khám
+DB --> API: Trả mã hẹn và trạng thái lịch
+API --> UI: 201 Created · Thông tin lịch hẹn
+alt Lịch cần thanh toán tiền cọc
+UI --> Patient: Hiển thị lịch chờ và nút thanh toán PayPal
+else Lịch không phát sinh phí
+UI --> Patient: Hiển thị lịch đã xác nhận
+end
+else Khung giờ hết chỗ, bị thay đổi hoặc trùng lịch
+DB --> API: Trả lỗi nghiệp vụ
+API --> UI: Trả thông báo đặt lịch thất bại
+UI --> Patient: Hiển thị lỗi để người bệnh điều chỉnh
+end
+else Phiên đăng nhập hoặc hồ sơ không hợp lệ
+API --> UI: Từ chối yêu cầu đặt lịch
+UI --> Patient: Hiển thị thông báo
+end
+@enduml

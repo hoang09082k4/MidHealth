@@ -1,0 +1,56 @@
+@startuml
+title Tiếp nhận và khám bệnh trong MidHealth
+autonumber
+skinparam monochrome true
+skinparam shadowing false
+actor "Bệnh nhân" as Patient
+actor "Nhân viên tiếp nhận" as Staff
+actor "Trưởng khoa" as Head
+actor "Bác sĩ chuyên khoa" as Doctor
+boundary "Giao diện Web" as UI
+control "API MidHealth" as API
+database "Supabase PostgreSQL" as DB
+
+== 1 · Tiếp nhận tại quầy ==
+Patient -> Staff: Cung cấp mã hẹn
+Staff -> UI: Tra lịch và đối chiếu họ tên, ngày sinh
+UI -> API: POST /api/staff/check-in
+API -> DB: Kiểm tra điều kiện và ghi check-in
+alt Lịch đủ điều kiện tiếp nhận
+DB --> API: Đã tạo lượt chờ của Trưởng khoa
+API --> UI: Xác nhận tiếp nhận
+else Không đủ điều kiện
+DB --> API: Trả lý do từ chối
+API --> UI: Hiển thị lý do, dừng tiếp nhận
+break Kết thúc khi check-in bị từ chối
+UI --> Staff: Hiển thị lý do từ chối
+end
+end
+== 2 · Khám ban đầu và khám chuyên khoa ==
+Head -> UI: Mở lượt đã check-in, đánh giá và chỉ định khám nếu cần
+UI -> API: Gửi kết quả khám ban đầu và chỉ định
+API -> DB: Lưu kết quả và tạo lượt chuyển nếu có
+loop Còn lượt khám chuyên khoa được phân công
+Doctor -> UI: Tiếp nhận lượt khám và ghi kết quả
+UI -> API: POST /api/doctor/encounters/{id}/result
+API -> DB: Lưu kết quả, vật tư và lượt chuyển tiếp nếu có
+DB --> API: Trả kết quả lưu
+end
+== 3 · Hoàn tất hồ sơ và xem kết quả ==
+Head -> UI: Rà soát kết quả, ghi kết luận và chỉ định sau khám
+UI -> API: POST /api/doctor/appointments/{id}/complete
+API -> DB: Kiểm tra các lượt khám và hoàn tất hồ sơ
+alt Đủ điều kiện hoàn tất
+DB --> API: Đã lưu kết luận, đơn thuốc, vật tư và lời dặn nếu có
+API --> UI: Xác nhận đã hoàn tất
+Patient -> UI: Mở phiếu khám điện tử
+UI -> API: GET /api/appointments
+API -> DB: Đọc kết quả thuộc hồ sơ bệnh nhân
+DB --> API: Trả kết quả, đơn thuốc và hướng dẫn tái khám
+API --> UI: Trả dữ liệu phiếu khám
+UI --> Patient: Hiển thị thông tin sau khám
+else Còn lượt khám chưa hoàn tất
+DB --> API: Từ chối hoàn tất
+API --> UI: Hiển thị lỗi để Trưởng khoa kiểm tra
+end
+@enduml

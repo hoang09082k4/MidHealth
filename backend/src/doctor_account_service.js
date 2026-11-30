@@ -18,10 +18,10 @@ export async function createDoctorAccount(adminUser, payload = {}) {
     return { ok: false, status: 400, data: { message: 'Chọn bác sĩ hợp lệ.' } };
 
   const { data: doctor, error: doctorError } = await supabase.from('doctors')
-    .select('id, full_name, is_active, is_demo, clinic_owned')
+    .select('id, full_name, is_active, clinic_owned')
     .eq('id', doctorId).eq('clinic_owned', true).maybeSingle();
   if (doctorError) return { ok: false, status: 503, data: { message: 'Không thể kiểm tra hồ sơ bác sĩ.' } };
-  if (!doctor || !doctor.is_active || doctor.is_demo) return { ok: false, status: 400, data: { message: 'Chỉ tạo tài khoản cho bác sĩ thực tế đang hoạt động.' } };
+  if (!doctor || !doctor.is_active) return { ok: false, status: 400, data: { message: 'Chỉ tạo tài khoản cho hồ sơ bác sĩ đang hoạt động.' } };
   const { data: clinicProfile, error: profileError } = await supabase.from('clinic_profile').select('profile').eq('id', true).maybeSingle();
   if (profileError) return { ok: false, status: 503, data: { message: 'Không thể đọc ngày sinh bác sĩ.' } };
   const birthDate = clinicProfile?.profile?.doctorContacts?.[doctorId]?.birthDate;

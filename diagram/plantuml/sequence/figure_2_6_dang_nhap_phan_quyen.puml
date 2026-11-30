@@ -1,0 +1,44 @@
+@startuml
+title Đăng nhập bằng email và phân quyền theo vai trò trong MidHealth
+autonumber
+skinparam monochrome true
+skinparam shadowing false
+actor "Người dùng" as User
+boundary "Giao diện Web" as UI
+control "API MidHealth" as API
+participant "Firebase Authentication" as Fire
+database "Supabase PostgreSQL" as DB
+
+User -> UI: Nhập email và mật khẩu
+UI -> API: POST /api/auth/login (portal=account)
+API -> Fire: Xác thực email và mật khẩu
+Fire --> API: Kết quả xác thực Firebase
+alt Thông tin đăng nhập hợp lệ
+API -> DB: Tra tài khoản theo Firebase UID trong app_users
+DB --> API: Trả vai trò và trạng thái tài khoản
+API -> DB: Khởi tạo tài khoản bệnh nhân nếu đủ điều kiện và chưa có
+API -> API: Kiểm tra quyền truy cập
+alt Tài khoản được phép truy cập
+API --> UI: Trả thông tin tài khoản và vai trò
+UI -> Fire: Đăng nhập qua Firebase SDK để thiết lập phiên
+Fire --> UI: Trả thông tin phiên Firebase
+opt Vai trò bệnh nhân
+UI -> API: GET /api/auth/me?portal=patient
+API -> DB: Kiểm tra hồ sơ bệnh nhân đã liên kết
+DB --> API: Trả trạng thái hồ sơ
+API --> UI: Phản hồi kết quả kiểm tra hồ sơ
+end
+alt Đủ điều kiện vào hệ thống
+UI --> User: Mở giao diện phù hợp với vai trò
+else Bệnh nhân chưa hoàn tất hồ sơ
+UI --> User: Mở biểu mẫu hoàn tất hồ sơ
+end
+else Tài khoản bị khóa hoặc không có quyền
+API --> UI: Từ chối truy cập
+UI --> User: Hiển thị thông báo lỗi
+end
+else Email hoặc mật khẩu không hợp lệ
+API --> UI: Trả lỗi đăng nhập
+UI --> User: Hiển thị thông báo lỗi
+end
+@enduml

@@ -34,6 +34,7 @@ function serviceAccountProjectMatches() {
 }
 
 export function isFirebaseAdminConfigured() {
+  if (config.firebaseAuthEmulatorHost && process.env.NODE_ENV !== 'production') return true;
   const credentials = config.firebaseAdminCredentials;
   if (credentials) {
     return Boolean(
@@ -62,7 +63,7 @@ function getAdminAuth() {
       clientEmail: credentials.clientEmail,
       privateKey: credentials.privateKey,
     });
-  } else {
+  } else if (!(config.firebaseAuthEmulatorHost && process.env.NODE_ENV !== 'production')) {
     appOptions.credential = applicationDefault();
   }
 

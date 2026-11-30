@@ -1,0 +1,111 @@
+@startuml
+title Activity Diagram 03 — Đặt và quản lý lịch khám
+
+skinparam shadowing false
+skinparam swimlaneWidth 180
+skinparam activity {
+  BackgroundColor #F4F8FC
+  BorderColor #176BDD
+  FontName Arial
+  FontSize 14
+  DiamondBackgroundColor #FFF4D6
+  DiamondBorderColor #C58A00
+  StartColor #18794E
+  EndColor #B42318
+}
+
+|Người bệnh|
+start
+:01. Chọn đặt trực tuyến
+hoặc yêu cầu đặt tại quầy;
+if (Đặt trực tuyến?) then (Có)
+  :02. Đăng nhập, chọn hồ sơ,
+  khai lý do khám và triệu chứng;
+  |Website|
+  :03. Hiển thị bác sĩ theo chuyên khoa
+  và khung giờ đang mở, còn chỗ;
+  |Người bệnh|
+  :04. Chọn bác sĩ, ngày
+  và khung giờ;
+  |Website|
+  :05. Kiểm tra lại sức chứa;
+  if (Còn chỗ?) then (Có)
+    :06. Tính cọc theo cấu hình;
+    :07. Tạo lịch Chờ thanh toán
+    và giữ chỗ tạm;
+    |Người bệnh|
+    :08. Thanh toán cọc qua PayPal;
+    |PayPal|
+    :09. PayPal xử lý giao dịch;
+    |Website|
+    :10. Xác minh kết quả từ PayPal;
+    if (PayPal xác nhận đã thu tiền?) then (Có)
+      :11. Ghi nhận tiền cọc một lần;
+      :12. Chuyển lịch sang Đã xác nhận;
+    else (Chưa rõ / thất bại)
+      if (Kết quả giao dịch chưa rõ?) then (Có)
+        :13. Giữ lịch Chờ đối soát;
+        :14. Không yêu cầu thanh toán lại
+        trước khi kiểm tra xong;
+      else (Thất bại hoặc hết hạn)
+        :15. Hủy giữ chỗ;
+        :16. Giải phóng sức chứa;
+        stop
+      endif
+    endif
+  else (Hết chỗ)
+    :17. Thông báo và yêu cầu
+    chọn khung giờ khác;
+    stop
+  endif
+else (Tại quầy)
+  |Nhân viên|
+  :18. Tìm hoặc tạo hồ sơ
+  theo quyền được cấp;
+  :19. Chọn bác sĩ và khung giờ
+  còn chỗ;
+  :20. Thông báo phí
+  và tiền cọc;
+  :21. Xác nhận đã thu
+  sau khi nhận tiền mặt;
+  |Website|
+  :22. Ghi lịch và khoản thu tại quầy;
+  :23. Chuyển lịch sang Đã xác nhận;
+endif
+
+|Website|
+if (Lịch đã được xác nhận?) then (Có)
+  :24. Gửi xác nhận lịch vào tài khoản
+  và email đã xác minh;
+  |Người bệnh|
+  :25. Theo dõi lịch và thông báo;
+if (Cần đổi hoặc hủy lịch?) then (Có)
+  :26. Gửi yêu cầu đổi/hủy;
+  |Website|
+  :27. Kiểm tra trạng thái lịch,
+  thời hạn và giao dịch;
+  if (Đủ điều kiện tự xử lý?) then (Có)
+    :28. Cập nhật lịch hoặc
+    giải phóng chỗ;
+    :29. Gửi thông báo kết quả;
+  else (Không)
+    |Nhân viên|
+    :30. Kiểm tra trường hợp
+    đặc biệt;
+    :31. Liên hệ người bệnh
+    và ghi nhận phương án;
+  endif
+else (Không)
+  :32. Giữ lịch đã xác nhận;
+endif
+else (Chờ đối soát)
+  :33. Thông báo đang kiểm tra
+  giao dịch;
+  :34. Không yêu cầu người bệnh
+  thanh toán lại ngay;
+  stop
+endif
+stop
+
+floating note left: Khung giờ phải được duyệt theo Quy trình 01.\nLịch đã thu cọc cần hoàn tiền riêng; PayPal chưa tự hoàn tiền.
+@enduml

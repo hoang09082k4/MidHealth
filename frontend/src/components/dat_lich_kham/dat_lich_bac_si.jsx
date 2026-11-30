@@ -10,7 +10,8 @@ import {
 import { createAppointment, createPayPalOrder, listDoctorSlots, listPatientProfiles, savePatientProfile } from '../../lib/appointments';
 import { doctorImageName, doctorImagePath } from '../../lib/doctor_images';
 import { useReferenceData } from '../../lib/reference_data';
-import { rankAvailableSlots, hasEmergencyHint } from '../../lib/booking_recommendations';
+import { hasEmergencyHint } from '../../lib/booking_recommendations';
+import { getDoctorProfileContent } from '../../lib/doctor_profile_content';
 import TrangPhieuKham, { PhieuKhamChiTiet, co_gia_tri, tao_dong_phieu_kham } from '../phieu_kham/phieu_kham_dien_tu';
 
 const CANVAS_FONT = 'Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
@@ -106,6 +107,10 @@ function ma_benh_nhan(profile) {
 
 function patientProfileKey(profile) {
   return profile?.id || profile?.phone || profile?.name || 'local-default';
+}
+
+function isSavedMedicalProfileId(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || '');
 }
 
 function defaultProfile(user) {
@@ -326,8 +331,9 @@ function ProfileModal({ mode, profile, errors, isSaving, onClose, onChange, onSa
   );
 }
 
-function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', initialReason = '', user, onBackHome, onScreenChange, onSignOut, onOpenAuth }) {
+function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', initialReason = '', followUpFromAppointmentId = null, user, onBackHome, onScreenChange, onSignOut, onOpenAuth }) {
   const clinic = useClinic();
+  const profileContent = useMemo(() => getDoctorProfileContent(doctor), [doctor]);
   const specialtyFee = ((doctor.specialtyId && services.find(service => service.specialtyId === doctor.specialtyId))
     || services.find(service => service.name === doctor.specialty))?.fee;
   const consultationFee = doctor.consultationFee ?? specialtyFee;
@@ -345,7 +351,6 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
   const [quickBookingOpen, setQuickBookingOpen] = useState(true);
   const [patientSectionOpen, setPatientSectionOpen] = useState(true);
   const [bookingInfoOpen, setBookingInfoOpen] = useState(true);
-  const [showMoreSlots, setShowMoreSlots] = useState(false);
   const [profiles, setProfiles] = useState(() => [defaultProfile(user)]);
   const [selectedPatient, setSelectedPatient] = useState(() => defaultProfile(user));
   const [profilesLoading, setProfilesLoading] = useState(Boolean(user));
@@ -365,9 +370,8 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
 
   const notice = cleanNoticeText(doctor.notice || doctor.unavailable_note || '');
   const currentSlots = selectedDate?.slots || [];
-  const visibleSlots = showMoreSlots ? currentSlots : currentSlots.slice(0, 8);
-  const recommendedSlots = useMemo(() => rankAvailableSlots(currentSlots), [currentSlots]);
-  const recommendedSlotId = recommendedSlots[0]?.id;
+  const morningSlots = currentSlots.filter((slot) => slot.session === 'morning');
+  const afternoonSlots = currentSlots.filter((slot) => slot.session !== 'morning');
 
   useEffect(() => {
     onScreenChange?.(screen);
@@ -421,7 +425,6 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
       const stillAvailable = dates.some((date) => date.slots.some((slot) => slot.id === current.id && slot.status !== 'full'));
       return stillAvailable ? current : null;
     });
-    setShowMoreSlots(false);
   }, [dates]);
 
   useEffect(() => {
@@ -452,7 +455,6 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
   const chooseDate = (date) => {
     setSelectedDate(date);
     setSelectedTime((current) => (current?.date === date.value ? current : null));
-    setShowMoreSlots(false);
   };
 
   const chooseSlot = (slot) => {
@@ -555,12 +557,31 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
     setIsLoading(true);
     setMessage('');
     try {
+      let bookingPatient = selectedPatient;
+      if (!isSavedMedicalProfileId(bookingPatient.id)) {
+        const saved = await savePatientProfile(user, {
+          ...validation.normalized,
+          fullName: validation.normalized.name,
+          dateOfBirth: validation.normalized.birthDate,
+          occupation: validation.normalized.job,
+          healthInsuranceNumber: validation.normalized.insuranceCode,
+        });
+        bookingPatient = mapApiProfile(saved);
+        if (!isSavedMedicalProfileId(bookingPatient.id)) {
+          throw new Error('Không lưu được hồ sơ bệnh nhân. Vui lòng mở hồ sơ, lưu lại rồi thử đặt lịch.');
+        }
+        setProfiles(current => current.some(profile => profile.id === bookingPatient.id)
+          ? current.map(profile => profile.id === bookingPatient.id ? bookingPatient : profile)
+          : [bookingPatient, ...current.filter(profile => profile.id)]);
+        setSelectedPatient(bookingPatient);
+      }
       const nextAppointment = await createAppointment(user, {
         type: 'doctor',
         doctorId: doctor.id,
         doctor_id: doctor.id,
         appointmentSlotId: selectedTime.id,
         appointment_slot_id: selectedTime.id,
+        followUpFromAppointmentId,
         doctorName: doctor.name,
         doctorShortName: shortDoctorName(doctor.name),
         doctorImage: doctorImageName(doctor),
@@ -578,13 +599,13 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
         startTime: selectedTime.startTime,
         endTime: selectedTime.endTime,
         status: 'confirmed',
-        patient_id: selectedPatient.id,
-        patientName: selectedPatient.name,
-        birthDate: selectedPatient.birthDate,
-        gender: selectedPatient.gender,
-        phone: selectedPatient.phone,
-        patientAddress: dia_chi_day_du(selectedPatient),
-        patientProfile: selectedPatient,
+        patient_id: bookingPatient.id,
+        patientName: bookingPatient.name,
+        birthDate: bookingPatient.birthDate,
+        gender: bookingPatient.gender,
+        phone: bookingPatient.phone,
+        patientAddress: dia_chi_day_du(bookingPatient),
+        patientProfile: bookingPatient,
         reason,
         note,
         room: `Phòng khám ${doctor.specialty || 'bác sĩ'}`,
@@ -658,15 +679,26 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
       {!isSlotLoading && dates.length === 0 && <p className="empty-slot-note">Hiện chưa có lịch khám phù hợp</p>}
       {selectedDate && (
         <>
-          <div className="slot-title">Khung giờ khám (GMT+7){recommendedSlotId && <span className="slot-recommendation-note"> · Gợi ý: giờ còn nhiều chỗ hơn</span>}</div>
-          <div className="time-slot-grid compact">
-            {visibleSlots.map((slot) => (
-              <button className={`${selectedTime?.id === slot.id ? 'selected' : ''} ${slot.id === recommendedSlotId ? 'recommended' : ''}`} key={slot.id} type="button" disabled={slot.status === 'full'} onClick={() => chooseSlot(slot)}>
-                {slot.label}{slot.status === 'full' ? ' · Hết chỗ' : slot.id === recommendedSlotId ? ' · Gợi ý' : ''}
-              </button>
-            ))}
-          </div>
-          {currentSlots.length > 8 && <button className="clinic-secondary" type="button" onClick={() => setShowMoreSlots(current => !current)}>{showMoreSlots ? 'Thu gọn khung giờ' : `Xem tất cả ${currentSlots.length} khung giờ`}</button>}
+          {[['morning', 'Buổi sáng', morningSlots], ['afternoon', 'Buổi chiều', afternoonSlots]].map(([key, label, slots]) => slots.length > 0 && (
+            <section className="slot-session" key={key} aria-label={label}>
+              <div className="slot-session-heading"><span className="slot-session-icon" aria-hidden="true">☼</span><h3>{label}</h3></div>
+              <div className="time-slot-grid compact">
+                {slots.map((slot) => (
+                  <button
+                    className={selectedTime?.id === slot.id ? 'selected' : ''}
+                    key={slot.id}
+                    type="button"
+                    aria-pressed={selectedTime?.id === slot.id}
+                    disabled={slot.status === 'full'}
+                    onClick={() => chooseSlot(slot)}
+                  >
+                    <span>{slot.label}</span>
+                    {slot.status === 'full' && <small>Hết chỗ</small>}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
         </>
       )}
     </section>
@@ -893,11 +925,15 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
       </article>
       <article className="doctor-info-content compact">
         <h2>Giới thiệu</h2>
-        <p>{doctor.intro || doctor.shortDescription || 'Thông tin chuyên môn chi tiết của bác sĩ đang được cập nhật.'}</p>
+        <p>{profileContent.intro}</p>
         <h2>Chuyên khám</h2>
-        <p>{doctor.specialty || 'Thông tin chuyên khoa đang được cập nhật.'}</p>
-        {doctor.education && <><h2>Đào tạo, bằng cấp</h2><p>{doctor.education}</p></>}
-        {doctor.expertise && <><h2>Lĩnh vực chuyên sâu</h2><p>{doctor.expertise}</p></>}
+        <ul className="doctor-profile-interest-list">
+          {profileContent.interests.map(item => <li key={item}><span aria-hidden="true">✓</span>{item}</li>)}
+        </ul>
+        <h2>Quá trình đào tạo</h2>
+        <p>{profileContent.education}</p>
+        <h2>Kinh nghiệm</h2>
+        <p>{profileContent.experience}</p>
         <div className="map-card">
           <h3>Địa chỉ</h3>
           <p>{doctorAddress(doctor)}</p>

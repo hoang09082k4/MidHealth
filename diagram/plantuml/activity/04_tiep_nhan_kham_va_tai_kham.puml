@@ -1,0 +1,112 @@
+@startuml
+title Activity Diagram 04 — Tiếp nhận, khám và tái khám
+
+skinparam shadowing false
+skinparam swimlaneWidth 180
+skinparam activity {
+  BackgroundColor #F4F8FC
+  BorderColor #176BDD
+  FontName Arial
+  FontSize 14
+  DiamondBackgroundColor #FFF4D6
+  DiamondBorderColor #C58A00
+  StartColor #18794E
+  EndColor #B42318
+}
+
+|Người bệnh|
+start
+repeat
+  :01. Đến phòng khám theo lịch
+  đã xác nhận;
+  |Lễ tân|
+  :02. Tra mã hẹn;
+  :03. Đối chiếu họ tên, ngày sinh,
+  ngày khám và trạng thái lịch;
+  if (Đủ điều kiện\ntiếp nhận?) then (Không)
+    :04. Thông báo lý do;
+    :05. Hướng dẫn liên hệ phòng khám;
+    stop
+  else (Có)
+    :06. Xác nhận người bệnh đã đến;
+    |Website|
+    :07. Ghi check-in và đưa lượt
+    vào hàng đợi bác sĩ trưởng;
+  endif
+
+  |Bác sĩ trưởng|
+  :08. Mở lượt khám đã check-in;
+  if (Đây là lượt tái khám?) then (Có)
+    :09. Xem kết quả, đơn thuốc
+    và lời dặn lần trước;
+    :10. Hỏi diễn biến
+    từ lần khám trước;
+  else (Khám lần đầu trong đợt này)
+    :11. Xem thông tin sức khỏe
+    người bệnh đã cung cấp;
+  endif
+  :12. Khám ban đầu, ghi nhận nhận định,
+  chỉ định chuyên khoa nếu cần;
+
+  while (Còn lượt chuyên khoa\ncần xử lý?) is (Có)
+    |Bác sĩ chuyên khoa|
+    :13. Nhận lượt thuộc khoa mình;
+    :14. Khám và ghi nhận kết quả;
+    if (Cần chuyển tiếp\nsang khoa khác?) then (Có)
+      :15. Tạo chỉ định tiếp theo
+      kèm lý do;
+    else (Không)
+      :16. Hoàn tất lượt
+      chuyên khoa;
+    endif
+    |Website|
+    :17. Cập nhật trạng thái lượt,
+    lưu kết quả vào đợt khám;
+  endwhile (Không còn lượt chờ)
+
+  |Bác sĩ trưởng|
+  :18. Rà soát kết quả
+  các khoa;
+  while (Còn kết quả bắt buộc\nchưa hoàn tất?) is (Có)
+    :19. Yêu cầu bổ sung;
+    |Bác sĩ chuyên khoa|
+    :20. Bổ sung kết quả;
+    |Website|
+    :21. Cập nhật hồ sơ;
+    |Bác sĩ trưởng|
+    :22. Kiểm tra lại
+    kết quả;
+  endwhile (Đã đủ kết quả)
+  |Bác sĩ trưởng|
+  :23. Ghi kết luận cuối
+  và hướng theo dõi;
+  :24. Kê đơn thuốc
+  nếu có chỉ định;
+  if (Có dặn tái khám?) then (Có)
+    :25. Ghi thời điểm/khoảng thời gian,
+    mục đích và hướng dẫn tái khám;
+  else (Không)
+    :26. Không tạo lời dặn tái khám;
+  endif
+
+  |Website|
+  :27. Lưu kết luận, kết quả,
+  đơn thuốc và lời dặn;
+  :28. Giữ nguyên hồ sơ
+  các lượt trước;
+  |Người bệnh|
+  :29. Đăng nhập xem kết quả
+  và đơn thuốc;
+  if (Có lời dặn tái khám\nvà người bệnh đặt lịch mới?) then (Có)
+    :30. Đặt lịch mới
+    theo Quy trình 03;
+    :31. Quay lại
+    vào ngày hẹn;
+  else (Không)
+    stop
+  endif
+repeat while (Lịch tái khám mới đã được xác nhận?) is (Có) not (Không)
+stop
+
+floating note left: Mỗi lần tái khám là lịch và lượt khám mới.\nKết quả mới được lưu riêng, liên kết với hồ sơ người bệnh.\nLời dặn tái khám không tự tạo lịch hẹn.
+@enduml
