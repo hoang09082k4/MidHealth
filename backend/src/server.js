@@ -175,7 +175,7 @@ async function routeRequest(request, response) {
   try {
     decodeURIComponent(url.pathname);
   } catch {
-    sendJson(response, 400, { message: 'ÄÆ°á»ng dáº«n khÃ´ng há»£p lá»‡.' });
+    sendJson(response, 400, { message: 'Đường dẫn không hợp lệ.' });
     return;
   }
 
@@ -202,17 +202,17 @@ async function routeRequest(request, response) {
   if (request.method === 'POST' && url.pathname === '/api/auth/register') {
     try {
       const payload = await readBody(request);
-      if (payload.providerRegistration || (payload.accountRole && payload.accountRole !== 'patient')) { sendJson(response, 403, { message: 'ÄÄƒng kÃ½ cÃ´ng khai chá»‰ dÃ nh cho ngÆ°á»i dÃ¹ng.' }); return; }
+      if (payload.providerRegistration || (payload.accountRole && payload.accountRole !== 'patient')) { sendJson(response, 403, { message: 'Đăng ký công khai chỉ dành cho người dùng.' }); return; }
       const otpPayload = verifyOtpToken(payload.otpToken);
 
       if (!otpPayload || otpPayload.email !== payload.email?.trim().toLowerCase()) {
-        sendJson(response, 401, { message: 'Vui lÃ²ng xÃ¡c minh OTP email trÆ°á»›c khi Ä‘Äƒng kÃ½.' });
+        sendJson(response, 401, { message: 'Vui lòng xác minh OTP email trước khi đăng ký.' });
         return;
       }
 
       if (payload.skipProfile) {
         if (!await consumeOtpToken(payload.otpToken, payload.email)) {
-          sendJson(response, 401, { message: 'OTP Ä‘Ã£ háº¿t háº¡n hoáº·c Ä‘Ã£ sá»­ dá»¥ng. Vui lÃ²ng xÃ¡c minh láº¡i.' });
+          sendJson(response, 401, { message: 'OTP đã hết hạn hoặc đã sử dụng. Vui lòng xác minh lại.' });
           return;
         }
         const result = await registerWithEmail(payload);
@@ -232,7 +232,7 @@ async function routeRequest(request, response) {
       }
 
       if (!await consumeOtpToken(payload.otpToken, payload.email)) {
-        sendJson(response, 401, { message: 'OTP Ä‘Ã£ háº¿t háº¡n hoáº·c Ä‘Ã£ sá»­ dá»¥ng. Vui lÃ²ng xÃ¡c minh láº¡i.' });
+        sendJson(response, 401, { message: 'OTP đã hết hạn hoặc đã sử dụng. Vui lòng xác minh lại.' });
         return;
       }
       const result = await registerWithEmail(payload);
@@ -257,20 +257,20 @@ async function routeRequest(request, response) {
         },
       });
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u Ä‘Äƒng kÃ½ khÃ´ng há»£p lá»‡' });
+      sendJson(response, 400, { message: 'Dữ liệu đăng ký không hợp lệ' });
     }
     return;
   }
 
   if (request.method === 'POST' && url.pathname === '/api/auth/login') {
     if (authLimiter(getRequestIp(request))) {
-      sendJson(response, 429, { message: 'QuÃ¡ nhiá»u láº§n Ä‘Äƒng nháº­p. Vui lÃ²ng thá»­ láº¡i sau.' });
+      sendJson(response, 429, { message: 'Quá nhiều lần đăng nhập. Vui lòng thử lại sau.' });
       return;
     }
     try {
       const payload = await readBody(request);
       if (!['admin', 'patient', 'doctor', 'account'].includes(payload.portal)) {
-        sendJson(response, 400, { message: 'Thiáº¿u cá»•ng Ä‘Äƒng nháº­p há»£p lá»‡.' });
+        sendJson(response, 400, { message: 'Thiếu cổng đăng nhập hợp lệ.' });
         return;
       }
       let loginPayload = payload;
@@ -314,7 +314,7 @@ async function routeRequest(request, response) {
 
       sendJson(response, result.status, result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u Ä‘Äƒng nháº­p khÃ´ng há»£p lá»‡' });
+      sendJson(response, 400, { message: 'Dữ liệu đăng nhập không hợp lệ' });
     }
     return;
   }
@@ -324,7 +324,7 @@ async function routeRequest(request, response) {
       const payload = await readBody(request);
       const firebaseUser = await verifyIdToken(payload.idToken);
       if (!firebaseUser) {
-        sendJson(response, 401, { message: 'Token Google khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n.' });
+        sendJson(response, 401, { message: 'Token Google không hợp lệ hoặc đã hết hạn.' });
         return;
       }
 
@@ -344,7 +344,7 @@ async function routeRequest(request, response) {
 
       sendJson(response, 200, { data: { ...firebaseUser, appUser: accountResult.data } });
     } catch {
-      sendJson(response, 400, { message: 'Token Google khÃ´ng há»£p lá»‡' });
+      sendJson(response, 400, { message: 'Token Google không hợp lệ' });
     }
     return;
   }
@@ -359,7 +359,7 @@ async function routeRequest(request, response) {
       const result = await sendEmailOtp(payload.email);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 500, { message: 'KhÃ´ng thá»ƒ gá»­i OTP. Vui lÃ²ng thá»­ láº¡i sau.' });
+      sendJson(response, 500, { message: 'Không thể gửi OTP. Vui lòng thử lại sau.' });
     }
     return;
   }
@@ -380,13 +380,13 @@ async function routeRequest(request, response) {
       }
       const { data: doctorLogin } = await supabase.from('app_users').select('id').eq('email', resolved.data.email).in('role', ['doctor', 'head']).maybeSingle();
       if (doctorLogin) {
-        sendJson(response, 400, { message: 'TÃ i khoáº£n bÃ¡c sÄ© Ä‘á»“ Ã¡n khÃ´ng cÃ³ há»™p thÆ° nháº­n email. LiÃªn há»‡ admin phÃ²ng khÃ¡m Ä‘á»ƒ xá»­ lÃ½ máº­t kháº©u.' });
+        sendJson(response, 400, { message: 'Tài khoản bác sĩ đồ án không có hộp thư nhận email. Liên hệ admin phòng khám để xử lý mật khẩu.' });
         return;
       }
       const result = await sendPasswordResetEmail(resolved.data.email);
       sendJson(response, result.status, result.ok ? { data: { email: resolved.data.email } } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u Ä‘áº·t láº¡i máº­t kháº©u khÃ´ng há»£p lá»‡.' });
+      sendJson(response, 400, { message: 'Dữ liệu đặt lại mật khẩu không hợp lệ.' });
     }
     return;
   }
@@ -397,7 +397,7 @@ async function routeRequest(request, response) {
       const result = await verifyEmailOtp(payload.email, payload.otp);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u xÃ¡c thá»±c OTP khÃ´ng há»£p lá»‡' });
+      sendJson(response, 400, { message: 'Dữ liệu xác thực OTP không hợp lệ' });
     }
     return;
   }
@@ -408,7 +408,7 @@ async function routeRequest(request, response) {
     const payload = verifyOtpToken(token);
 
     if (!payload) {
-      sendJson(response, 401, { message: 'JWT OTP khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n' });
+      sendJson(response, 401, { message: 'JWT OTP không hợp lệ hoặc đã hết hạn' });
       return;
     }
 
@@ -426,7 +426,7 @@ async function routeRequest(request, response) {
         sendJson(response, 200, { data: { allowed: false, reason: 'MISSING_TOKEN' } });
         return;
       }
-      sendJson(response, 401, { message: 'Thiáº¿u token Ä‘Äƒng nháº­p' });
+      sendJson(response, 401, { message: 'Thiếu token đăng nhập' });
       return;
     }
 
@@ -436,13 +436,13 @@ async function routeRequest(request, response) {
         sendJson(response, 200, { data: { allowed: false, reason: 'INVALID_TOKEN' } });
         return;
       }
-      sendJson(response, 401, { message: 'PhiÃªn Ä‘Äƒng nháº­p khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n.' });
+      sendJson(response, 401, { message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });
       return;
     }
 
     const portal = url.searchParams.get('portal');
     if (!portal) {
-      sendJson(response, 400, { message: 'Thiáº¿u cá»•ng truy cáº­p cáº§n xÃ¡c minh.' });
+      sendJson(response, 400, { message: 'Thiếu cổng truy cập cần xác minh.' });
       return;
     }
     let access = await requirePortal(firebaseUser, portal);
@@ -472,7 +472,7 @@ async function routeRequest(request, response) {
           return;
         }
         sendJson(response, 403, {
-          message: 'TÃ i khoáº£n chÆ°a hoÃ n táº¥t há»“ sÆ¡ Ä‘Äƒng kÃ½.',
+          message: 'Tài khoản chưa hoàn tất hồ sơ đăng ký.',
           code: 'PATIENT_PROFILE_INCOMPLETE',
         });
         return;
@@ -493,17 +493,17 @@ async function routeRequest(request, response) {
 
   if (request.method === 'PATCH' && /^\/api\/admin\/appointments\/[^/]+$/.test(url.pathname)) {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p quáº£n trá»‹ viÃªn.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập quản trị viên.' }); return; }
     try {
       const result = await updateAppointmentAsAdmin(user, url.pathname.split('/').pop(), await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Dá»¯ liá»‡u lá»‹ch háº¹n khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Dữ liệu lịch hẹn không hợp lệ.' }); }
     return;
   }
 
   if (request.method === 'POST' && /^\/api\/admin\/appointments\/[^/]+\/(check-in|disruption|reschedule)$/.test(url.pathname)) {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p quáº£n trá»‹ viÃªn.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập quản trị viên.' }); return; }
     try {
       const parts = url.pathname.split('/');
       const action = parts.pop();
@@ -515,24 +515,24 @@ async function routeRequest(request, response) {
             ? await rescheduleAppointmentAsAdmin(user, appointmentId, payload)
             : await updateVisitDisruptionAsAdmin(user, appointmentId, payload);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Dá»¯ liá»‡u tiáº¿p nháº­n hoáº·c káº¿t quáº£ khÃ¡m khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Dữ liệu tiếp nhận hoặc kết quả khám không hợp lệ.' }); }
     return;
   }
 
   if (request.method === 'POST' && url.pathname === '/api/admin/doctor-accounts') {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p admin.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập admin.' }); return; }
     try {
       const result = await createDoctorAccount(user, await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Dá»¯ liá»‡u tÃ i khoáº£n bÃ¡c sÄ© khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Dữ liệu tài khoản bác sĩ không hợp lệ.' }); }
     return;
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/staff-accounts') {
     try {
       const result = await createStaffAccount(await getUserFromRequest(request), await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Dá»¯ liá»‡u tÃ i khoáº£n nhÃ¢n viÃªn khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Dữ liệu tài khoản nhân viên không hợp lệ.' }); }
     return;
   }
 
@@ -553,7 +553,7 @@ async function routeRequest(request, response) {
     try {
       const result = await checkInByCode(await getUserFromRequest(request), await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Dá»¯ liá»‡u check-in khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Dữ liệu check-in không hợp lệ.' }); }
     return;
   }
   if (url.pathname === '/api/staff/patients' && request.method === 'GET') {
@@ -565,14 +565,14 @@ async function routeRequest(request, response) {
     try {
       const result = await createPatientAtCounter(await getUserFromRequest(request), await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Há»“ sÆ¡ bá»‡nh nhÃ¢n khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Hồ sơ bệnh nhân không hợp lệ.' }); }
     return;
   }
   if (/^\/api\/staff\/patients\/[^/]+$/.test(url.pathname) && request.method === 'PATCH') {
     try {
       const result = await updatePatientAtCounter(await getUserFromRequest(request), url.pathname.split('/').pop(), await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Há»“ sÆ¡ bá»‡nh nhÃ¢n khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Hồ sơ bệnh nhân không hợp lệ.' }); }
     return;
   }
   if (url.pathname === '/api/staff/slots' && request.method === 'GET') {
@@ -584,7 +584,7 @@ async function routeRequest(request, response) {
     try {
       const result = await createCounterBooking(await getUserFromRequest(request), await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Dá»¯ liá»‡u Ä‘Äƒng kÃ½ táº¡i quáº§y khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Dữ liệu đăng ký tại quầy không hợp lệ.' }); }
     return;
   }
 
@@ -614,43 +614,43 @@ async function routeRequest(request, response) {
   }
   if (url.pathname === '/api/doctor/workspace' && request.method === 'GET') {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     const result = await getDoctorWorkspace(user, url.searchParams.get('date'), url.searchParams.get('page') || 1, url.searchParams.get('status') || '', url.searchParams.get('search') || '');
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
   if (url.pathname === '/api/doctor/report' && request.method === 'GET') {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     const result = await getDoctorReport(user, url.searchParams.get('from'), url.searchParams.get('to'));
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
   if (url.pathname === '/api/doctor/profile' && request.method === 'PATCH') {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     try {
       const result = await updateDoctorProfile(user, await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Há»“ sÆ¡ bÃ¡c sÄ© khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Hồ sơ bác sĩ không hợp lệ.' }); }
     return;
   }
   if (url.pathname === '/api/doctor/profile/image' && request.method === 'POST') {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     try {
       const result = await uploadClinicCatalogImage(user, { ...(await readBody(request)), kind: 'doctor' });
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'áº¢nh bÃ¡c sÄ© khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Ảnh bác sĩ không hợp lệ.' }); }
     return;
   }
   if (/^\/api\/doctor\/appointments\/[^/]+\/complete$/.test(url.pathname) && request.method === 'POST') {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     try {
       const result = await completeDoctorVisit(user, url.pathname.split('/')[4], await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Káº¿t quáº£ khÃ¡m khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Kết quả khám không hợp lệ.' }); }
     return;
   }
   if (/^\/api\/doctor\/appointments\/[^/]+\/addenda$/.test(url.pathname) && request.method === 'POST') {
@@ -673,11 +673,11 @@ async function routeRequest(request, response) {
   }
   if (/^\/api\/doctor\/encounters\/[^/]+\/result$/.test(url.pathname) && request.method === 'POST') {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     try {
       const result = await recordSpecialtyExam(user, url.pathname.split('/')[4], await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Káº¿t quáº£ khÃ¡m chuyÃªn khoa khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Kết quả khám chuyên khoa không hợp lệ.' }); }
     return;
   }
   if (/^\/api\/doctor\/encounters\/[^/]+\/result-details$/.test(url.pathname) && request.method === 'POST') {
@@ -749,7 +749,7 @@ async function routeRequest(request, response) {
   }
   if (doctorSlotMatch && ['GET', 'POST', 'PATCH'].includes(request.method)) {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p bÃ¡c sÄ©.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     try {
       const result = request.method === 'GET' && !doctorSlotMatch[1]
         ? await getDoctorSchedule(user, url.searchParams.get('from'), url.searchParams.get('to'), url.searchParams.get('doctorId'))
@@ -757,16 +757,16 @@ async function routeRequest(request, response) {
           ? await saveDoctorSlot(user, await readBody(request), url.searchParams.get('doctorId'))
           : request.method === 'PATCH' && doctorSlotMatch[1]
             ? await changeDoctorSlot(user, doctorSlotMatch[1], await readBody(request), url.searchParams.get('doctorId'))
-            : { ok: false, status: 405, data: { message: 'PhÆ°Æ¡ng thá»©c khÃ´ng Ä‘Æ°á»£c há»— trá»£.' } };
+            : { ok: false, status: 405, data: { message: 'Phương thức không được hỗ trợ.' } };
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Khung giá» khÃ´ng há»£p lá»‡.' }); }
+    } catch { sendJson(response, 400, { message: 'Khung giờ không hợp lệ.' }); }
     return;
   }
 
   if (request.method === 'GET' && url.pathname === '/api/admin/dashboard') {
     const user = await getUserFromRequest(request);
     if (!user) {
-      sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p báº±ng tÃ i khoáº£n admin.' });
+      sendJson(response, 401, { message: 'Vui lòng đăng nhập bằng tài khoản admin.' });
       return;
     }
 
@@ -795,7 +795,7 @@ async function routeRequest(request, response) {
   if (request.method === 'PATCH' && url.pathname.match(/^\/api\/admin\/users\/[^/]+$/)) {
     const user = await getUserFromRequest(request);
     if (!user) {
-      sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p báº±ng tÃ i khoáº£n admin.' });
+      sendJson(response, 401, { message: 'Vui lòng đăng nhập bằng tài khoản admin.' });
       return;
     }
 
@@ -805,7 +805,7 @@ async function routeRequest(request, response) {
       const result = await updateUserAsAdmin(user, userId, payload);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u cáº­p nháº­t tÃ i khoáº£n khÃ´ng há»£p lá»‡.' });
+      sendJson(response, 400, { message: 'Dữ liệu cập nhật tài khoản không hợp lệ.' });
     }
     return;
   }
@@ -833,7 +833,7 @@ async function routeRequest(request, response) {
   const scheduleMatch = url.pathname.match(/^\/api\/admin\/doctors\/([^/]+)\/(slots|unavailability)(?:\/([^/]+))?$/);
   if (scheduleMatch) {
     const user = await getUserFromRequest(request);
-    if (!user) { sendJson(response, 401, { message: 'Vui lÃ²ng Ä‘Äƒng nháº­p quáº£n trá»‹ viÃªn.' }); return; }
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập quản trị viên.' }); return; }
     const [, doctorId, resource, slotId] = scheduleMatch;
     try {
       let result;
@@ -841,9 +841,9 @@ async function routeRequest(request, response) {
       else if (resource === 'slots' && request.method === 'POST' && !slotId) result = await saveAdminSlot(user, { ...await readBody(request), doctorId });
       else if (resource === 'slots' && request.method === 'PATCH' && slotId) result = await updateAdminSlot(user, doctorId, slotId, await readBody(request));
       else if (resource === 'unavailability' && request.method === 'PATCH' && !slotId) result = await updateAdminUnavailability(user, doctorId, await readBody(request));
-      else { sendJson(response, 405, { message: 'PhÆ°Æ¡ng thá»©c khÃ´ng Ä‘Æ°á»£c há»— trá»£.' }); return; }
+      else { sendJson(response, 405, { message: 'Phương thức không được hỗ trợ.' }); return; }
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'KhÃ´ng thá»ƒ cáº­p nháº­t lá»‹ch lÃ m viá»‡c.' }); }
+    } catch { sendJson(response, 400, { message: 'Không thể cập nhật lịch làm việc.' }); }
     return;
   }
 
@@ -852,7 +852,7 @@ async function routeRequest(request, response) {
       const clinic = await getClinic();
       sendPublicResult(request, response, { ok: true, status: 200 }, clinic);
     }
-    catch { sendJson(response, 503, { message: 'KhÃ´ng thá»ƒ táº£i thÃ´ng tin phÃ²ng khÃ¡m.' }); }
+    catch { sendJson(response, 503, { message: 'Không thể tải thông tin phòng khám.' }); }
     return;
   }
   if (['GET', 'POST'].includes(request.method) && url.pathname === '/api/admin/clinic/catalog') {
@@ -860,7 +860,7 @@ async function routeRequest(request, response) {
       const user = await getUserFromRequest(request);
       const result = request.method === 'GET' ? await getClinicCatalogAdmin(user) : await saveClinicCatalogEntry(user, await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'KhÃ´ng thá»ƒ xá»­ lÃ½ danh má»¥c phÃ²ng khÃ¡m.' }); }
+    } catch { sendJson(response, 400, { message: 'Không thể xử lý danh mục phòng khám.' }); }
     return;
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/clinic/catalog/image') {
@@ -868,7 +868,7 @@ async function routeRequest(request, response) {
       const user = await getUserFromRequest(request);
       const result = await uploadClinicCatalogImage(user, await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'KhÃ´ng thá»ƒ xá»­ lÃ½ áº£nh phÃ²ng khÃ¡m.' }); }
+    } catch { sendJson(response, 400, { message: 'Không thể xử lý ảnh phòng khám.' }); }
     return;
   }
   if (request.method === 'PUT' && url.pathname === '/api/admin/clinic') {
@@ -876,7 +876,7 @@ async function routeRequest(request, response) {
       const user = await getUserFromRequest(request);
       const result = await saveClinic(user, await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'KhÃ´ng thá»ƒ lÆ°u thÃ´ng tin phÃ²ng khÃ¡m.' }); }
+    } catch { sendJson(response, 400, { message: 'Không thể lưu thông tin phòng khám.' }); }
     return;
   }
   if (request.method === 'GET' && ['/api/doctors', '/api/specialties', '/api/services'].includes(url.pathname)) {
@@ -912,7 +912,7 @@ async function routeRequest(request, response) {
   if (request.method === 'GET' && url.pathname === '/api/patient/profiles') {
     const user = await getUserFromRequest(request);
     if (!user) {
-      sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p Ä‘á»ƒ xem há»“ sÆ¡ bá»‡nh nhÃ¢n.' });
+      sendJson(response, 401, { message: 'Bạn cần đăng nhập để xem hồ sơ bệnh nhân.' });
       return;
     }
 
@@ -929,7 +929,7 @@ async function routeRequest(request, response) {
   if (request.method === 'POST' && url.pathname === '/api/patient/account-profile') {
     try {
       const user = await getUserFromRequest(request);
-      if (!user) { sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p Ä‘á»ƒ lÆ°u há»“ sÆ¡ Ä‘Äƒng kÃ½.' }); return; }
+      if (!user) { sendJson(response, 401, { message: 'Bạn cần đăng nhập để lưu hồ sơ đăng ký.' }); return; }
       const access = await ensurePatientAccess(user);
       if (!access.ok) { sendJson(response, access.status, access.data); return; }
       const payload = await readBody(request);
@@ -945,7 +945,7 @@ async function routeRequest(request, response) {
       const result = await savePatientProfile(user, payload);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch (error) {
-      sendJson(response, 500, { message: error.message || 'KhÃ´ng thá»ƒ lÆ°u há»“ sÆ¡ Ä‘Äƒng kÃ½.' });
+      sendJson(response, 500, { message: error.message || 'Không thể lưu hồ sơ đăng ký.' });
     }
     return;
   }
@@ -954,7 +954,7 @@ async function routeRequest(request, response) {
     try {
       const user = await getUserFromRequest(request);
       if (!user) {
-        sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p Ä‘á»ƒ lÆ°u há»“ sÆ¡ bá»‡nh nhÃ¢n.' });
+        sendJson(response, 401, { message: 'Bạn cần đăng nhập để lưu hồ sơ bệnh nhân.' });
         return;
       }
 
@@ -967,7 +967,7 @@ async function routeRequest(request, response) {
       const result = await saveMedicalProfile(user, payload);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u há»“ sÆ¡ bá»‡nh nhÃ¢n khÃ´ng há»£p lá»‡.' });
+      sendJson(response, 400, { message: 'Dữ liệu hồ sơ bệnh nhân không hợp lệ.' });
     }
     return;
   }
@@ -976,7 +976,7 @@ async function routeRequest(request, response) {
     try {
       const user = await getUserFromRequest(request);
       if (!user) {
-        sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p Ä‘á»ƒ cáº­p nháº­t há»“ sÆ¡ bá»‡nh nhÃ¢n.' });
+        sendJson(response, 401, { message: 'Bạn cần đăng nhập để cập nhật hồ sơ bệnh nhân.' });
         return;
       }
 
@@ -996,7 +996,7 @@ async function routeRequest(request, response) {
       });
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u há»“ sÆ¡ bá»‡nh nhÃ¢n khÃ´ng há»£p lá»‡.' });
+      sendJson(response, 400, { message: 'Dữ liệu hồ sơ bệnh nhân không hợp lệ.' });
     }
     return;
   }
@@ -1004,7 +1004,7 @@ async function routeRequest(request, response) {
   if (request.method === 'GET' && url.pathname === '/api/appointments') {
     const user = await getUserFromRequest(request);
     if (!user) {
-      sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p Ä‘á»ƒ xem lá»‹ch khÃ¡m.' });
+      sendJson(response, 401, { message: 'Bạn cần đăng nhập để xem lịch khám.' });
       return;
     }
 
@@ -1023,7 +1023,7 @@ async function routeRequest(request, response) {
       const payload = await readBody(request);
       const user = await getUserFromRequestOrPayload(request, payload);
       if (!user) {
-        sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p báº±ng tÃ i khoáº£n bá»‡nh nhÃ¢n Ä‘á»ƒ Ä‘áº·t lá»‹ch.' });
+        sendJson(response, 401, { message: 'Bạn cần đăng nhập bằng tài khoản bệnh nhân để đặt lịch.' });
         return;
       }
       const access = await ensurePatientAccess(user);
@@ -1034,7 +1034,7 @@ async function routeRequest(request, response) {
       const result = await createAppointment(user, payload);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u Ä‘áº·t lá»‹ch khÃ´ng há»£p lá»‡.' });
+      sendJson(response, 400, { message: 'Dữ liệu đặt lịch không hợp lệ.' });
     }
     return;
   }
@@ -1044,7 +1044,7 @@ async function routeRequest(request, response) {
       const payload = await readBody(request);
       const user = await getUserFromRequestOrPayload(request, payload);
       if (!user) {
-        sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p báº±ng tÃ i khoáº£n bá»‡nh nhÃ¢n Ä‘á»ƒ thanh toÃ¡n.' });
+        sendJson(response, 401, { message: 'Bạn cần đăng nhập bằng tài khoản bệnh nhân để thanh toán.' });
         return;
       }
       const access = await ensurePatientAccess(user);
@@ -1055,7 +1055,7 @@ async function routeRequest(request, response) {
       const result = await createPayPalOrder(user, payload.appointmentId);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u thanh toÃ¡n khÃ´ng há»£p lá»‡.' });
+      sendJson(response, 400, { message: 'Dữ liệu thanh toán không hợp lệ.' });
     }
     return;
   }
@@ -1064,7 +1064,7 @@ async function routeRequest(request, response) {
     const orderId = url.searchParams.get('token');
     const result = orderId
       ? await capturePayPalOrder(orderId)
-      : { ok: false, status: 400, data: { message: 'Thiáº¿u mÃ£ Ä‘Æ¡n hÃ ng PayPal.' } };
+      : { ok: false, status: 400, data: { message: 'Thiếu mã đơn hàng PayPal.' } };
     const redirectUrl = `${config.frontendUrl}?paymentProvider=paypal&paymentStatus=${result.ok ? 'success' : result.data?.code === 'PAYMENT_REVIEW_REQUIRED' ? 'review' : result.data?.code === 'PAYMENT_PENDING' ? 'pending' : 'failed'}`;
     response.writeHead(302, { Location: redirectUrl });
     response.end();
@@ -1087,7 +1087,7 @@ async function routeRequest(request, response) {
       const result = await handlePayPalWebhook(payload, request.headers);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Webhook PayPal khÃ´ng há»£p lá»‡.' });
+      sendJson(response, 400, { message: 'Webhook PayPal không hợp lệ.' });
     }
     return;
   }
@@ -1095,7 +1095,7 @@ async function routeRequest(request, response) {
   if (request.method === 'PATCH' && url.pathname.endsWith('/cancel') && url.pathname.startsWith('/api/appointments/')) {
     const user = await getUserFromRequest(request);
     if (!user) {
-      sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p Ä‘á»ƒ há»§y lá»‹ch khÃ¡m.' });
+      sendJson(response, 401, { message: 'Bạn cần đăng nhập để hủy lịch khám.' });
       return;
     }
 
@@ -1155,7 +1155,7 @@ async function routeRequest(request, response) {
     try {
       const user = await getUserFromRequest(request);
       if (!user) {
-        sendJson(response, 401, { message: 'Báº¡n cáº§n Ä‘Äƒng nháº­p báº±ng tÃ i khoáº£n quáº£n trá»‹.' });
+        sendJson(response, 401, { message: 'Bạn cần đăng nhập bằng tài khoản quản trị.' });
         return;
       }
       const access = await requireRoles(user, [APP_ROLES.ADMIN]);
@@ -1167,12 +1167,12 @@ async function routeRequest(request, response) {
       const result = await updateQueueTicket(url.pathname.replace('/api/queue/', ''), payload);
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
-      sendJson(response, 400, { message: 'Dá»¯ liá»‡u gá»­i lÃªn khÃ´ng há»£p lá»‡.' });
+      sendJson(response, 400, { message: 'Dữ liệu gửi lên không hợp lệ.' });
     }
     return;
   }
 
-  sendJson(response, 404, { message: 'Endpoint khÃ´ng tá»“n táº¡i' });
+  sendJson(response, 404, { message: 'Endpoint không tồn tại' });
 }
 
 export async function handleRequest(request, response) {
@@ -1183,7 +1183,7 @@ export async function handleRequest(request, response) {
       response.end();
       return;
     }
-    sendJson(response, 503, { message: 'Dá»‹ch vá»¥ táº¡m thá»i khÃ´ng kháº£ dá»¥ng. Vui lÃ²ng thá»­ láº¡i sau.' });
+    sendJson(response, 503, { message: 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại sau.' });
   }
 }
 
@@ -1197,7 +1197,7 @@ export const server = http.createServer((request, response) => {
 
 server.on('error', (error) => {
   if (error?.code === 'EADDRINUSE') {
-    console.error(`Cá»•ng ${config.port} Ä‘ang Ä‘Æ°á»£c sá»­ dá»¥ng. Backend MidHealth cÃ³ thá»ƒ Ä‘Ã£ cháº¡y sáºµn; hÃ£y dÃ¹ng instance hiá»‡n táº¡i hoáº·c Ä‘áº·t PORT khÃ¡c trong .env.`);
+    console.error(`Cổng ${config.port} đang được sử dụng. Backend MidHealth có thể đã chạy sẵn; hãy dùng instance hiện tại hoặc đặt PORT khác trong .env.`);
     process.exit(1);
   }
   throw error;
