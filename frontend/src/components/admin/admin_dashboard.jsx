@@ -2,11 +2,19 @@ import AdminSchedule from './admin_schedule';
 import ClinicSettings from './clinic_settings';
 import ClinicCatalog from './clinic_catalog';
 import ClinicReport from './clinic_report';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import AdminAppointments from './admin_appointments';
+import AdminAccounts from './admin_accounts';
+import AdminAudit from './admin_audit';
+import { auditDescription } from './admin_audit_data';
+import AdminOverview, { AdminOverviewSearch } from './admin_overview';
+import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { firebaseAuth } from '../../lib/firebase';
 import { apiBaseUrl } from '../../lib/api_base';
-import { adminApiRequest, requireCompletePasswordReset } from '../../lib/admin_api';
+import { adminApiRequest } from '../../lib/admin_api';
+import { AdminAvatar, AdminIcon } from './admin_ui';
+import TrangDangTai from '../dung_chung/trang_dang_tai';
+import BieuTuongLogo, { MidHealthBrandMark } from '../dung_chung/bieu_tuong_logo';
 
 const adminApiBaseUrl = apiBaseUrl;
 const ADMIN_USERNAME = 'mid';
@@ -29,77 +37,13 @@ function validateAdminEmail(value = '') {
   return '';
 }
 
-function showAccountInlineError(field, message) {
-  if (!field) return;
-  const errorId = field.dataset.accountValidationMessage;
-  if (errorId) {
-    const current = document.getElementById(errorId);
-    if (current) current.textContent = message;
-    return;
-  }
-  const error = document.createElement('small');
-  error.className = 'site-validation-error';
-  error.id = `midhealth-account-validation-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  error.setAttribute('role', 'alert');
-  error.textContent = message;
-  field.dataset.accountValidationMessage = error.id;
-  field.setAttribute('aria-invalid', 'true');
-  field.setAttribute('aria-describedby', [field.getAttribute('aria-describedby'), error.id].filter(Boolean).join(' '));
-  (field.closest('label') || field.parentElement)?.append(error);
+function PasswordVisibilityIcon({ visible }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2.7 12s3.4-6.5 9.3-6.5 9.3 6.5 9.3 6.5-3.4 6.5-9.3 6.5S2.7 12 2.7 12Z" />
+    <circle cx="12" cy="12" r="2.7" />
+    {!visible && <path d="m4 4 16 16" />}
+  </svg>;
 }
-
-function AccountCredentialsCard({ title, email, password, note, onDismiss }) {
-  const [copied, setCopied] = useState('');
-  async function copy(value, label) {
-    try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
-      else {
-        const input = document.createElement('textarea');
-        input.value = value;
-        input.setAttribute('readonly', '');
-        input.style.position = 'fixed';
-        input.style.opacity = '0';
-        document.body.append(input);
-        input.select();
-        const copiedSuccessfully = document.execCommand('copy');
-        input.remove();
-        if (!copiedSuccessfully) throw new Error('copy failed');
-      }
-      setCopied(label);
-    } catch {
-      setCopied('Không thể sao chép');
-    }
-  }
-  return <section className="admin-credential-card" role="status" aria-live="polite">
-    <div className="admin-credential-heading"><div><strong>{title}</strong><p>Lưu lại và chuyển thông tin đăng nhập riêng cho đúng người.</p></div><button type="button" className="admin-credential-dismiss" onClick={onDismiss}>Ẩn thông tin</button></div>
-    <div className="admin-credential-row"><span><small>Email đăng nhập</small><code>{email}</code></span><button type="button" onClick={() => copy(email, 'Đã sao chép email')}>Sao chép email</button></div>
-    <div className="admin-credential-row"><span><small>Mật khẩu đăng nhập</small><code>{password}</code></span><button type="button" onClick={() => copy(password, 'Đã sao chép mật khẩu')}>Sao chép mật khẩu</button></div>
-    {note && <p className="admin-credential-note">{note}</p>}
-    {copied && <small className="admin-credential-feedback" aria-live="polite">{copied}</small>}
-  </section>;
-}
-
-function PasswordField({ label, name, value, onChange, autoComplete = 'new-password' }) {
-  const [visible, setVisible] = useState(false);
-  return <label className="admin-password-field">{label}<span><input name={name} type={visible ? 'text' : 'password'} autoComplete={autoComplete} minLength={8} maxLength={128} value={value} onChange={onChange} /><button className="admin-password-toggle" type="button" aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} onClick={() => setVisible(current => !current)}>{visible ? 'Ẩn' : 'Hiện'}</button></span></label>;
-}
-
-const statusLabels = {
-  no_show: 'Không đến',
-  active: 'Đang hoạt động',
-  disabled: 'Đã khóa',
-  pending: 'Chờ xử lý',
-  draft: 'Nháp',
-  pending_review: 'Chờ duyệt',
-  approved: 'Đã duyệt',
-  rejected: 'Từ chối',
-  confirmed: 'Đã xác nhận',
-  completed: 'Hoàn tất',
-  cancelled: 'Đã hủy',
-  paid: 'Đã thanh toán',
-  unpaid: 'Chưa thanh toán',
-  catalog_managed: 'Hồ sơ nội bộ',
-};
 
 function formatNumber(value) {
   return new Intl.NumberFormat('vi-VN').format(Number(value || 0));
@@ -107,31 +51,6 @@ function formatNumber(value) {
 
 function formatMoney(value) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(Number(value || 0));
-}
-
-function formatDate(value) {
-  if (!value) return 'Chưa có';
-  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
-}
-
-function formatDateTime(value) {
-  if (!value) return 'Chưa có';
-  return new Intl.DateTimeFormat('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
-}
-
-function normalizeText(value = '') {
-  return String(value)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\u0111/g, 'd')
-    .replace(/\u0110/g, 'D')
-    .toLowerCase();
 }
 
 async function adminRequest(path, token, options = {}) {
@@ -175,140 +94,30 @@ async function loginAdminWithFirebase(email, password) {
   };
 }
 
-function MetricCard({ label, value, helper, tone = 'default' }) {
-  return (
-    <article className={`admin-metric-card admin-metric-${tone}`}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{helper}</small>
-    </article>
-  );
-}
-
-function StatusPill({ value }) {
-  return <span className={`admin-status admin-status-${value || 'default'}`}>{statusLabels[value] || value || 'Không rõ'}</span>;
-}
-
-const auditEventLabels = {
-  user_updated: 'Cập nhật tài khoản', user_password_reset: 'Cấp lại mật khẩu',
-  appointment_status_updated: 'Cập nhật trạng thái lịch hẹn', appointment_checked_in: 'Tiếp nhận người bệnh',
-  clinician_marked_absent: 'Bác sĩ báo vắng', clinician_delay_updated: 'Cập nhật giờ trễ',
-  appointment_rescheduled: 'Chuyển lịch khám', appointment_received: 'Đặt lịch khám',
-  appointment_cancelled_by_patient: 'Người bệnh hủy lịch', appointment_cancelled_by_payment: 'Hủy lịch do thanh toán',
+const ADMIN_PAGES = {
+  dashboard: { title: 'Tổng quan hệ thống', description: 'Theo dõi hoạt động phòng khám và các việc cần xử lý.' },
+  appointments: { title: 'Lịch hẹn', description: 'Theo dõi lịch khám, thanh toán và tiếp nhận người bệnh.' },
+  schedule: { title: 'Lịch làm việc', description: 'Theo dõi lịch đã công bố của bác sĩ trên toàn phòng khám.' },
+  'clinic-catalog': { title: 'Bác sĩ & chuyên khoa', description: 'Cập nhật hồ sơ bác sĩ và danh mục chuyên khoa của phòng khám.' },
+  users: { title: 'Tài khoản', description: 'Cấp và quản lý quyền truy cập của người dùng phòng khám.' },
+  reports: { title: 'Báo cáo', description: 'Phân tích lịch khám, kết quả chuyên môn và khoản thu đã ghi nhận.' },
+  clinic: { title: 'Thông tin phòng khám', description: 'Cập nhật thông tin liên hệ và cách vận hành phòng khám.' },
+  audit: { title: 'Nhật ký hoạt động', description: 'Tra cứu các thao tác đã được hệ thống ghi nhận.' },
 };
-const auditRoleLabels = { admin: 'Quản trị viên', staff: 'Nhân viên', doctor: 'Bác sĩ', head: 'Trưởng khoa', patient: 'Người bệnh', system: 'Hệ thống' };
-function auditEventDescription(event) {
-  const metadata = event.metadata || {};
-  if (event.event_type === 'user_updated') {
-    const changes = [];
-    if (metadata.role) changes.push(`Vai trò: ${auditRoleLabels[metadata.role] || metadata.role}`);
-    if (metadata.status) changes.push(`Trạng thái: ${statusLabels[metadata.status] || metadata.status}`);
-    return changes.length ? `Quản trị viên đã cập nhật tài khoản (${changes.join(' · ')}).` : 'Quản trị viên đã cập nhật tài khoản.';
-  }
-  if (event.event_type === 'appointment_status_updated' && metadata.status) return `Trạng thái lịch hẹn: ${statusLabels[metadata.status] || metadata.status}.`;
-  if (event.event_type === 'clinician_delay_updated' && Number.isFinite(Number(metadata.minutes))) return `Đã cập nhật thời gian trễ: ${metadata.minutes} phút.`;
-  const descriptions = {
-    user_password_reset: 'Quản trị viên đã cấp lại mật khẩu tài khoản.',
-    appointment_checked_in: 'Nhân viên đã tiếp nhận lịch khám.',
-    clinician_marked_absent: 'Quản trị viên đã ghi nhận bác sĩ vắng mặt.',
-    appointment_rescheduled: 'Quản trị viên đã chuyển lịch khám sang khung giờ khác.',
-    appointment_received: 'Hệ thống đã ghi nhận lịch khám mới.',
-    appointment_cancelled_by_patient: 'Người bệnh đã hủy lịch khám.',
-    appointment_cancelled_by_payment: 'Lịch khám đã bị hủy do thanh toán không hoàn tất.',
+
+const ADMIN_NAV_GROUPS = [
+  { label: 'Tổng quan', items: [['dashboard', 'Tổng quan', 'grid']] },
+  { label: 'Vận hành khám', items: [['appointments', 'Lịch hẹn', 'calendar'], ['schedule', 'Lịch làm việc', 'clock'], ['clinic-catalog', 'Bác sĩ & chuyên khoa', 'medical']] },
+  { label: 'Người dùng', items: [['users', 'Tài khoản', 'users']] },
+  { label: 'Thống kê & kiểm soát', items: [['reports', 'Báo cáo', 'chart'], ['audit', 'Nhật ký hoạt động', 'history']] },
+  { label: 'Cấu hình', items: [['clinic', 'Thông tin phòng khám', 'settings']] },
+];
+
+function describeOverviewEvent(event) {
+  return {
+    title: event.title || 'Hoạt động quản trị',
+    detail: event.message || auditDescription(event),
   };
-  return descriptions[event.event_type] || event.message || 'Thao tác hệ thống đã được ghi nhận.';
-}
-function auditActorLabel(event) {
-  const email = event.actor_email || '';
-  if (event.actor_role !== 'patient' || !email.includes('@')) return email || 'Hệ thống';
-  const [name, domain] = email.split('@');
-  return `${name.slice(0, 1)}•••@${domain}`;
-}
-function auditDateKey(value) {
-  if (!value) return '';
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(value));
-  const date = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return `${date.year}-${date.month}-${date.day}`;
-}
-function filterRecentAuditEvents(events, filters) {
-  return events.filter(event => {
-    if (filters.eventType && event.event_type !== filters.eventType) return false;
-    if (filters.actorRole && event.actor_role !== filters.actorRole) return false;
-    const eventDate = auditDateKey(event.created_at);
-    if (filters.from && eventDate < filters.from) return false;
-    if (filters.to && eventDate > filters.to) return false;
-    const search = normalizeText(filters.search);
-    return !search || normalizeText([event.message, event.event_type, event.actor_email, auditEventDescription(event), auditEventLabels[event.event_type]].join(' ')).includes(search);
-  });
-}
-
-function AuditEventList({ request }) {
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [filters, setFilters] = useState({ page: 1, eventType: '', actorRole: '', from: '', to: '', search: '' });
-  const [result, setResult] = useState({ total: 0, totalPages: 1, page: 1 });
-  const requestSequence = useRef(0);
-
-  async function loadEvents() {
-    const sequence = ++requestSequence.current;
-    setLoading(true);
-    setError('');
-    const params = new URLSearchParams({ page: String(filters.page), pageSize: '50' });
-    Object.entries(filters).forEach(([key, value]) => { if (value && key !== 'page') params.set(key, value); });
-    try {
-      let data;
-      try {
-        data = await request(`/api/admin/audit-events?${params}`);
-      } catch (endpointError) {
-        if (endpointError.status !== 404) throw endpointError;
-        const legacyDashboard = await request('/api/admin/dashboard');
-        const recent = filterRecentAuditEvents(legacyDashboard.events || [], filters);
-        data = { events: recent, total: recent.length, totalPages: 1, page: 1 };
-      }
-      if (sequence !== requestSequence.current) return;
-      setEvents(data.events || []);
-      setResult({ total: data.total || 0, totalPages: data.totalPages || 1, page: data.page || 1 });
-    } catch (loadError) {
-      if (sequence !== requestSequence.current) return;
-      setEvents([]);
-      setError(loadError.message || 'Không thể tải nhật ký.');
-    } finally { if (sequence === requestSequence.current) setLoading(false); }
-  }
-
-  useEffect(() => { const timer = setTimeout(loadEvents, filters.search ? 250 : 0); return () => clearTimeout(timer); }, [filters.page, filters.eventType, filters.actorRole, filters.from, filters.to, filters.search]);
-  const changeFilter = (key, value) => setFilters(current => ({ ...current, [key]: value, page: 1 }));
-
-  return <>
-    <div className="admin-audit-toolbar">
-      <input aria-label="Tìm nhật ký" placeholder="Tìm nội dung, mã sự kiện hoặc email" maxLength={100} value={filters.search} onChange={event => changeFilter('search', event.target.value)} />
-      <select aria-label="Lọc loại sự kiện" value={filters.eventType} onChange={event => changeFilter('eventType', event.target.value)}>
-        <option value="">Tất cả sự kiện</option>{Object.entries(auditEventLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
-      <select aria-label="Lọc người thực hiện" value={filters.actorRole} onChange={event => changeFilter('actorRole', event.target.value)}>
-        <option value="">Tất cả vai trò</option>{Object.entries(auditRoleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
-      <label>Từ ngày<input type="date" value={filters.from} max={filters.to || undefined} onChange={event => changeFilter('from', event.target.value)} /></label>
-      <label>Đến ngày<input type="date" value={filters.to} min={filters.from || undefined} onChange={event => changeFilter('to', event.target.value)} /></label>
-      <button type="button" onClick={loadEvents} disabled={loading}>{loading ? 'Đang tải…' : 'Làm mới'}</button>
-    </div>
-    <div className="admin-audit-summary" aria-live="polite">{loading ? 'Đang tải nhật ký…' : `Có ${formatNumber(result.total)} sự kiện phù hợp`}</div>
-    {error ? <div className="admin-audit-error" role="alert"><strong>Không tải được nhật ký</strong><p>{error}</p><button type="button" onClick={loadEvents}>Thử lại</button></div> : null}
-    {!loading && !error && events.length === 0 ? <div className="admin-empty-panel"><strong>Không có sự kiện phù hợp</strong><p>Thử đổi bộ lọc hoặc khoảng ngày. Nhật ký chỉ hiển thị các thao tác mà hệ thống hiện đang ghi nhận.</p></div> : null}
-    {!error && events.length > 0 ? <div className="admin-audit-list">
-      {events.map(event => <article key={event.id}>
-        <span className="admin-audit-event-type">{auditEventLabels[event.event_type] || 'Sự kiện hệ thống'}</span>
-        <div className="admin-audit-event-content"><strong>{auditEventDescription(event)}</strong>
-          <p><b>{auditActorLabel(event)}</b><span>{auditRoleLabels[event.actor_role] || event.actor_role || 'Chưa xác định'}</span><time dateTime={event.created_at}>{formatDateTime(event.created_at)}</time></p>
-        </div>
-      </article>)}
-    </div> : null}
-    {!error && result.totalPages > 1 ? <nav className="admin-audit-pagination" aria-label="Phân trang nhật ký">
-      <button type="button" disabled={loading || result.page <= 1} onClick={() => setFilters(current => ({ ...current, page: current.page - 1 }))}>Trước</button>
-      <span>Trang {result.page} / {result.totalPages}</span>
-      <button type="button" disabled={loading || result.page >= result.totalPages} onClick={() => setFilters(current => ({ ...current, page: current.page + 1 }))}>Sau</button>
-    </nav> : null}
-  </>;
 }
 
 export default function AdminDashboard({ onBackHome }) {
@@ -318,37 +127,63 @@ export default function AdminDashboard({ onBackHome }) {
   const [adminChecked, setAdminChecked] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [loginErrors, setLoginErrors] = useState({});
   const [dashboard, setDashboard] = useState(null);
-  const [activeTab, setActiveTab] = useState('appointments');
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [appointmentFilterRequest, setAppointmentFilterRequest] = useState(null);
+  const [catalogSearchSelection, setCatalogSearchSelection] = useState(null);
+  const [accountSelection, setAccountSelection] = useState(null);
+  const [auditAccount, setAuditAccount] = useState(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [overviewPeriod, setOverviewPeriod] = useState(7);
+  const [overviewRetry, setOverviewRetry] = useState(0);
+  const [dashboardRevision, setDashboardRevision] = useState(0);
+  const [scheduleDoctorId, setScheduleDoctorId] = useState('');
 
-  const [accountKindFilter, setAccountKindFilter] = useState('all');
-  const [accountKeyword, setAccountKeyword] = useState('');
-  const [doctorAccount, setDoctorAccount] = useState({ doctorId: '', role: 'doctor', password: '', confirmPassword: '' });
-  const [createdDoctorCredentials, setCreatedDoctorCredentials] = useState(null);
-  const [staffAccount, setStaffAccount] = useState({ fullName: '', email: '', password: '', confirmPassword: '' });
-  const [createdStaffCredentials, setCreatedStaffCredentials] = useState(null);
-  const [passwordResetNotice, setPasswordResetNotice] = useState('');
-  const [passwordResetTarget, setPasswordResetTarget] = useState(null);
-  const [passwordResetDraft, setPasswordResetDraft] = useState({ password: '', confirmPassword: '' });
+  function openAppointments(selection = {}) {
+    setAppointmentFilterRequest(typeof selection === 'string' ? { status: selection } : selection);
+    setActiveTab('appointments');
+    setMobileSidebarOpen(false);
+  }
+
+  function navigateFromOverview(tab) {
+    if (tab === 'users') setAccountSelection({ createDoctor: true });
+    if (tab === 'audit') setAuditAccount(null);
+    setActiveTab(tab);
+  }
+
+  function openDoctorAccountManagement(doctor) {
+    const linked = doctor && dashboard?.users?.find(account => account.doctor_id === doctor.id);
+    setAccountSelection(linked ? { accountId: linked.id, email: linked.email }
+      : doctor ? { createDoctor: true, doctorId: doctor.id } : null);
+    setActiveTab('users');
+  }
 
   const [loading, setLoading] = useState(false);
   const [actionId, setActionId] = useState('');
   const [message, setMessage] = useState('');
-  const [appointmentKeyword, setAppointmentKeyword] = useState('');
-  const [appointmentStatus, setAppointmentStatus] = useState('');
-  const [appointmentDate, setAppointmentDate] = useState('');
   const [visitAction, setVisitAction] = useState(null);
   const [visitForm, setVisitForm] = useState({});
+  const [visitPaymentSummary, setVisitPaymentSummary] = useState(null);
+  const [visitPaymentLoading, setVisitPaymentLoading] = useState(false);
   const [rescheduleDoctors, setRescheduleDoctors] = useState([]);
   const [rescheduleSlots, setRescheduleSlots] = useState([]);
   const [rescheduleLoading, setRescheduleLoading] = useState(false);
   const rescheduleRequestVersion = useRef(0);
-  const filteredAppointments = (dashboard?.appointments || []).filter(item => (!appointmentStatus || item.status === appointmentStatus) && (!appointmentDate || item.appointment_date === appointmentDate) && normalizeText([item.patient_name, item.patient_phone, item.doctors?.full_name].join(' ')).includes(normalizeText(appointmentKeyword)));
+  const visitPaymentRequestVersion = useRef(0);
+  const dashboardRequestVersion = useRef(0);
   const metrics = dashboard?.metrics || {};
   const currentAdminEmail = adminDisplayName(dashboard?.admin?.email || adminUser?.email || email);
 
-  const filteredAccounts = useMemo(() => (dashboard?.users || []).filter(item => (accountKindFilter === 'all' || item.role === accountKindFilter) && normalizeText((item.full_name || '') + ' ' + item.email).includes(normalizeText(accountKeyword))), [dashboard?.users, accountKindFilter, accountKeyword]);
+  const visitCheckInBlocked = Boolean(visitAction?.action === 'check-in' && (
+    visitPaymentLoading || !visitPaymentSummary || !visitForm.confirmFullPayment
+    || !['pending', 'confirmed'].includes(visitAction.appointment.status)
+    || visitAction.appointment.appointment_date !== clinicToday()
+    || visitAction.appointment.clinician_absent
+    || ['pending', 'refunded'].includes(visitAction.appointment.payment_status)
+  ));
 
   useEffect(() => {
     let active = true;
@@ -385,21 +220,33 @@ export default function AdminDashboard({ onBackHome }) {
     };
   }, []);
 
-  async function loadDashboard() {
-    if (!backendToken) return;
+  async function loadDashboard({ preserveOnError = false } = {}) {
+    if (!backendToken) return false;
+    const version = ++dashboardRequestVersion.current;
     setLoading(true);
     setMessage('');
     setAdminChecked(false);
     try {
       const data = await adminRequest('/api/admin/dashboard', backendToken);
+      if (version !== dashboardRequestVersion.current) return;
       setDashboard(data);
+      setDashboardRevision(value => value + 1);
+      return true;
     } catch (error) {
-      setDashboard(null);
+      if (version !== dashboardRequestVersion.current) return;
+      if (!preserveOnError) setDashboard(null);
       setMessage(error.message);
+      return false;
     } finally {
-      setAdminChecked(true);
-      setLoading(false);
+      if (version === dashboardRequestVersion.current) {
+        setAdminChecked(true);
+        setLoading(false);
+      }
     }
+  }
+
+  async function refreshOverview() {
+    if (!await loadDashboard({ preserveOnError: true })) setOverviewRetry(value => value + 1);
   }
 
   useEffect(() => {
@@ -435,11 +282,8 @@ export default function AdminDashboard({ onBackHome }) {
   const canLogin = !loading && !validateAdminEmail(email) && Boolean(password);
 
   async function handleLogout() {
-    setCreatedDoctorCredentials(null);
-    setCreatedStaffCredentials(null);
-    setPasswordResetNotice('');
-    setPasswordResetTarget(null);
-    setPasswordResetDraft({ password: '', confirmPassword: '' });
+    dashboardRequestVersion.current++;
+    setLoading(false);
     setBackendToken('');
     setAdminUser(null);
     setDashboard(null);
@@ -447,68 +291,13 @@ export default function AdminDashboard({ onBackHome }) {
     await signOut(firebaseAuth).catch(() => {});
   }
 
-  async function updateAppointment(id, status) {
-    const target = dashboard?.appointments?.find(item => item.id === id);
-    if (status === 'cancelled' && target?.payment_status === 'paid' && !window.confirm('Lịch đã thanh toán. Hủy lịch không tự hoàn tiền. Xác nhận đã liên hệ bệnh nhân và sẽ xử lý hoàn tiền riêng?')) return;
+  async function updateAppointment(id, status, reason) {
     setActionId(id); setMessage('');
-    try { await adminRequest('/api/admin/appointments/' + id, backendToken, { method: 'PATCH', body: JSON.stringify({ status }) }); await loadDashboard(); }
-    catch (error) { setMessage(error.message); } finally { setActionId(''); }
-  }
-
-  async function createDoctor(event) {
-    event.preventDefault();
-    const doctorPicker = event.currentTarget.querySelector('[name="doctorId"]');
-    const passwordInput = event.currentTarget.querySelector('[name="password"]');
-    const confirmationInput = event.currentTarget.querySelector('[name="confirmPassword"]');
-    if (!doctorAccount.doctorId) {
-      showAccountInlineError(doctorPicker, 'Hãy chọn bác sĩ đã có hồ sơ trong danh sách.');
-      doctorPicker?.focus();
-      return;
-    }
-    if (doctorAccount.password.length < 8 || doctorAccount.password.length > 128 || doctorAccount.password !== doctorAccount.confirmPassword) {
-      if (doctorAccount.password.length < 8 || doctorAccount.password.length > 128) showAccountInlineError(passwordInput, 'Mật khẩu cần có từ 8 đến 128 ký tự.');
-      if (doctorAccount.password !== doctorAccount.confirmPassword) showAccountInlineError(confirmationInput, 'Mật khẩu xác nhận chưa khớp.');
-      (doctorAccount.password.length < 8 || doctorAccount.password.length > 128 ? passwordInput : confirmationInput)?.focus();
-      return;
-    }
-    setCreatedDoctorCredentials(null);
-    setActionId('create-doctor'); setMessage('');
     try {
-      const result = await adminRequest('/api/admin/doctor-accounts', backendToken, { method: 'POST', body: JSON.stringify({ doctorId: doctorAccount.doctorId, role: doctorAccount.role, password: doctorAccount.password }) });
-      setCreatedDoctorCredentials({ email: result.email, password: result.password });
-      setDoctorAccount({ doctorId: '', role: 'doctor', password: '', confirmPassword: '' });
+      await adminRequest('/api/admin/appointments/' + encodeURIComponent(id), backendToken, { method: 'PATCH', body: JSON.stringify({ status, reason }) });
       await loadDashboard();
-    } catch (error) { setMessage(error.message); }
-    finally { setActionId(''); }
-  }
-
-  async function createStaff(event) {
-    event.preventDefault();
-    const nameInput = event.currentTarget.querySelector('[name="fullName"]');
-    const emailInput = event.currentTarget.querySelector('[name="email"]');
-    const passwordInput = event.currentTarget.querySelector('[name="password"]');
-    const confirmationInput = event.currentTarget.querySelector('[name="confirmPassword"]');
-    const fullName = staffAccount.fullName.trim();
-    const email = staffAccount.email.trim();
-    const emailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    const passwordIsValid = staffAccount.password.length >= 8 && staffAccount.password.length <= 128;
-    const passwordMatches = staffAccount.password === staffAccount.confirmPassword;
-    if (fullName.length < 2 || fullName.length > 120 || !emailIsValid || email.length > 254 || !passwordIsValid || !passwordMatches) {
-      if (fullName.length < 2 || fullName.length > 120) showAccountInlineError(nameInput, 'Nhập họ tên từ 2 đến 120 ký tự.');
-      if (!emailIsValid || email.length > 254) showAccountInlineError(emailInput, 'Nhập địa chỉ email hợp lệ, tối đa 254 ký tự.');
-      if (!passwordIsValid) showAccountInlineError(passwordInput, 'Mật khẩu cần có từ 8 đến 128 ký tự.');
-      if (!passwordMatches) showAccountInlineError(confirmationInput, 'Mật khẩu xác nhận chưa khớp.');
-      (fullName.length < 2 || fullName.length > 120 ? nameInput : !emailIsValid || email.length > 254 ? emailInput : !passwordIsValid ? passwordInput : confirmationInput)?.focus();
-      return;
-    }
-    setCreatedStaffCredentials(null);
-    setActionId('create-staff'); setMessage('');
-    try {
-      const result = await adminRequest('/api/admin/staff-accounts', backendToken, { method: 'POST', body: JSON.stringify({ fullName, email, password: staffAccount.password }) });
-      setCreatedStaffCredentials({ email: result.email, password: result.password });
-      setStaffAccount({ fullName: '', email: '', password: '', confirmPassword: '' });
-      await loadDashboard();
-    } catch (error) { setMessage(error.message); }
+      return true;
+    } catch (error) { setMessage(error.message); return error.message; }
     finally { setActionId(''); }
   }
 
@@ -519,9 +308,16 @@ export default function AdminDashboard({ onBackHome }) {
     setActionId(id); setMessage('');
     try {
       const path = action === 'check-in' ? 'check-in' : action === 'reschedule' ? 'reschedule' : 'disruption';
-      const payload = action === 'check-in' ? { ...visitForm, patientName: String(visitForm.patientName || '').trim() } : visitForm;
+      const payload = action === 'check-in' ? {
+        ...visitForm,
+        patientName: String(visitForm.patientName || '').trim(),
+        amountReceived: visitPaymentSummary?.amount_due,
+        confirmFullPayment: visitForm.confirmFullPayment === true,
+      } : action === 'delay' || action === 'absent'
+        ? { ...visitForm, reason: String(visitForm.reason || '').trim() }
+        : visitForm;
       await adminRequest(`/api/admin/appointments/${id}/${path}`, backendToken, { method: 'POST', body: JSON.stringify(payload) });
-      setVisitAction(null); setVisitForm({});
+      setVisitAction(null); setVisitForm({}); setVisitPaymentSummary(null);
       await loadDashboard();
     } catch (error) { setMessage(error.message); }
     finally { setActionId(''); }
@@ -529,10 +325,18 @@ export default function AdminDashboard({ onBackHome }) {
 
   function openVisitAction(appointment, action) {
     const requestVersion = ++rescheduleRequestVersion.current;
+    const paymentRequest = ++visitPaymentRequestVersion.current;
     setMessage(''); setRescheduleLoading(action === 'reschedule'); setVisitAction({ id: appointment.id, action, appointment });
-    setVisitForm(action === 'check-in' ? { patientName: '', birthDate: '' }
+    setVisitPaymentSummary(null); setVisitPaymentLoading(action === 'check-in');
+    setVisitForm(action === 'check-in' ? { patientName: '', phone: '', confirmFullPayment: false }
       : action === 'reschedule' ? { doctorId: '', fromDate: clinicToday(), slotId: '' }
-        : { kind: action, minutes: 15, note: '' });
+        : { kind: action, minutes: 15, reason: '' });
+    if (action === 'check-in') {
+      adminRequest(`/api/admin/appointments/${appointment.id}/counter-payment`, backendToken)
+        .then(summary => { if (paymentRequest === visitPaymentRequestVersion.current) setVisitPaymentSummary(summary); })
+        .catch(error => { if (paymentRequest === visitPaymentRequestVersion.current) setMessage(error.message); })
+        .finally(() => { if (paymentRequest === visitPaymentRequestVersion.current) setVisitPaymentLoading(false); });
+    }
     if (action === 'reschedule') {
       setRescheduleLoading(true); setRescheduleSlots([]); setRescheduleDoctors([]);
       adminRequest('/api/doctors', backendToken).then(doctors => {
@@ -547,7 +351,7 @@ export default function AdminDashboard({ onBackHome }) {
     if (!doctorId) { setRescheduleLoading(false); return; }
     setRescheduleLoading(true); setMessage('');
     try {
-      const params = new URLSearchParams({ days: '14' });
+      const params = new URLSearchParams({ days: '14', scope: 'admin' });
       if (fromDate) params.set('from', fromDate);
       const slots = await adminRequest(`/api/doctors/${encodeURIComponent(doctorId)}/slots?${params}`, backendToken);
       if (requestVersion === rescheduleRequestVersion.current) setRescheduleSlots((slots || []).filter(slot => slot.status !== 'full'));
@@ -555,128 +359,118 @@ export default function AdminDashboard({ onBackHome }) {
     finally { if (requestVersion === rescheduleRequestVersion.current) setRescheduleLoading(false); }
   }
 
-  async function updateUser(userId, patch) {
-    setActionId(userId);
-    setMessage('');
-    try {
-      await adminRequest(`/api/admin/users/${encodeURIComponent(userId)}`, backendToken, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
-      await loadDashboard();
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setActionId('');
-    }
-  }
-
-  function resetClinicPassword(account) {
-    setPasswordResetNotice('');
-    setPasswordResetDraft({ password: '', confirmPassword: '' });
-    setPasswordResetTarget(account);
-  }
-
-  async function submitPasswordReset(event) {
-    event.preventDefault();
-    if (!passwordResetTarget) return;
-    const passwordInput = event.currentTarget.querySelector('[name="password"]');
-    const confirmationInput = event.currentTarget.querySelector('[name="confirmPassword"]');
-    const validPassword = passwordResetDraft.password.length >= 8 && passwordResetDraft.password.length <= 128;
-    const matches = passwordResetDraft.password === passwordResetDraft.confirmPassword;
-    if (!validPassword || !matches) {
-      if (!validPassword) showAccountInlineError(passwordInput, 'Mật khẩu cần có từ 8 đến 128 ký tự.');
-      if (!matches) showAccountInlineError(confirmationInput, 'Mật khẩu xác nhận chưa khớp.');
-      (validPassword ? confirmationInput : passwordInput)?.focus();
-      return;
-    }
-    const target = passwordResetTarget;
-    setActionId(`password:${target.id}`);
-    setMessage('');
-    try {
-      const result = await adminRequest(`/api/admin/users/${encodeURIComponent(target.id)}/password-reset`, backendToken, { method: 'POST', body: JSON.stringify({ password: passwordResetDraft.password }) });
-      requireCompletePasswordReset(result);
-      setPasswordResetNotice(result.message || `Đã cập nhật mật khẩu Firebase cho ${target.email}.`);
-      setPasswordResetTarget(null);
-      setPasswordResetDraft({ password: '', confirmPassword: '' });
-      await loadDashboard();
-    } catch (error) { setMessage(error.message); }
-    finally { setActionId(''); }
-  }
-
   if (!authReady) {
-    return <div className="admin-loading">Đang kiểm tra phiên admin...</div>;
+    return <TrangDangTai label="Không gian quản trị" title="Đang kiểm tra phiên đăng nhập" />;
   }
 
   if (!adminUser && !backendToken) {
     return (
-      <section className="admin-login-page admin-security-login">
+      <section className="admin-login-page admin-security-login" aria-labelledby="admin-login-title">
         <div className="admin-login-card">
-          <button type="button" className="admin-back-link" onClick={onBackHome}>Về trang chủ</button>
-          <span className="admin-lock-badge">Quản trị phòng khám</span>
-          <h1>Đăng nhập admin</h1>
-          <p>Dành cho quản trị viên được cấp quyền quản lý phòng khám.</p>
-          <form onSubmit={handleLogin} className="admin-login-form" noValidate>
-            <label>
-              Tên đăng nhập admin
-              <input
-                className={loginErrors.email ? 'has-error' : ''}
-                type="text"
-                inputMode="text"
-                value={email}
-                onChange={(event) => {
-                  const nextEmail = event.target.value;
-                  setEmail(nextEmail);
-                  setLoginErrors((current) => ({ ...current, email: nextEmail ? validateAdminEmail(nextEmail) : '' }));
-                }}
-                autoComplete="username"
-              />
-              {loginErrors.email ? <small className="field-error">{loginErrors.email}</small> : null}
-            </label>
-            <label>
-              Mật khẩu
-              <input
-                className={loginErrors.password ? 'has-error' : ''}
-                type="password"
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                  setLoginErrors((current) => ({ ...current, password: '' }));
-                }}
-                autoComplete="current-password"
-              />
-              {loginErrors.password ? <small className="field-error">{loginErrors.password}</small> : null}
-            </label>
-            {message ? <div className="admin-alert">{message}</div> : null}
-            <button type="submit" disabled={!canLogin}>{loading ? 'Đang đăng nhập...' : 'Vào trang admin'}</button>
-          </form>
-        </div>
-        <aside className="admin-login-panel admin-security-panel">
-          <span className="admin-shield">MH</span>
-          <strong>Một nơi quản lý phòng khám</strong>
-          <p>Theo dõi lịch hẹn, sắp xếp lịch khám và chăm sóc người bệnh trong cùng một giao diện.</p>
-          <div className="admin-security-list">
-            <span>Lịch hẹn bệnh nhân</span>
-            <span>Bác sĩ và chuyên khoa</span>
-            <span>Lịch làm việc</span>
-            <span>Thông tin phòng khám</span>
+          <div className="admin-auth-brand"><BieuTuongLogo showMark /></div>
+          <button type="button" className="admin-back-link" onClick={onBackHome}><AdminIcon name="arrowLeft" size={17} /><span>Quay về trang chủ</span></button>
+          <div className="admin-auth-intro">
+            <span className="admin-lock-badge"><AdminIcon name="lock" size={14} />Quản trị phòng khám</span>
+            <h1 id="admin-login-title">Đăng nhập quản trị</h1>
+            <p>Dành cho đội ngũ được phân quyền quản lý phòng khám MidHealth.</p>
           </div>
+          <form onSubmit={handleLogin} className="admin-login-form" noValidate aria-busy={loading}>
+            <div className="admin-auth-control">
+              <label htmlFor="admin-username">Tên đăng nhập hoặc email</label>
+              <div className={`admin-auth-field${loginErrors.email ? ' has-error' : ''}`}>
+                <AdminIcon name="user" size={18} />
+                <input
+                  id="admin-username"
+                  type="text"
+                  inputMode="text"
+                  value={email}
+                  onChange={(event) => {
+                    const nextEmail = event.target.value;
+                    setEmail(nextEmail);
+                    setMessage('');
+                    setLoginErrors((current) => ({ ...current, email: nextEmail ? validateAdminEmail(nextEmail) : '' }));
+                  }}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck="false"
+                  placeholder="Nhập tài khoản quản trị"
+                  aria-invalid={Boolean(loginErrors.email)}
+                  aria-describedby={loginErrors.email ? 'admin-username-error' : 'admin-username-hint'}
+                />
+              </div>
+              {loginErrors.email
+                ? <small className="field-error" id="admin-username-error">{loginErrors.email}</small>
+                : <small className="admin-auth-hint" id="admin-username-hint">Sử dụng tài khoản quản trị đã được cấp.</small>}
+            </div>
+            <div className="admin-auth-control">
+              <label htmlFor="admin-password">Mật khẩu</label>
+              <div className={`admin-auth-field${loginErrors.password ? ' has-error' : ''}`}>
+                <AdminIcon name="lock" size={18} />
+                <input
+                  id="admin-password"
+                  type={passwordVisible ? 'text' : 'password'}
+                  value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setMessage('');
+                    setLoginErrors((current) => ({ ...current, password: '' }));
+                  }}
+                  autoComplete="current-password"
+                  placeholder="Nhập mật khẩu"
+                  aria-invalid={Boolean(loginErrors.password)}
+                  aria-describedby={loginErrors.password ? 'admin-password-error' : undefined}
+                />
+                <button
+                  className="admin-password-toggle"
+                  type="button"
+                  aria-label={passwordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  aria-pressed={passwordVisible}
+                  onClick={() => setPasswordVisible(value => !value)}
+                ><PasswordVisibilityIcon visible={passwordVisible} /></button>
+              </div>
+              {loginErrors.password && <small className="field-error" id="admin-password-error">{loginErrors.password}</small>}
+            </div>
+            {message && <div className="admin-alert" role="alert"><AdminIcon name="info" size={18} /><span>{message}</span></div>}
+            <button className="admin-login-submit" type="submit" disabled={!canLogin}>
+              {loading ? <><span className="admin-button-spinner" aria-hidden="true" />Đang đăng nhập…</> : <>Đăng nhập<AdminIcon name="arrowRight" size={18} /> </>}
+            </button>
+          </form>
+          <p className="admin-auth-footnote"><AdminIcon name="info" size={15} />Chỉ nhân sự được phân quyền mới có thể truy cập.</p>
+        </div>
+        <aside className="admin-login-panel admin-security-panel admin-auth-panel" aria-label="Thông tin về không gian quản trị MidHealth">
+          <div className="admin-auth-panel-brand"><span><AdminIcon name="medical" size={18} /></span><span>MIDHEALTH <i aria-hidden="true">/</i> QUẢN TRỊ</span></div>
+          <div className="admin-auth-panel-copy">
+            <p className="admin-auth-panel-kicker">VẬN HÀNH PHÒNG KHÁM</p>
+            <strong>Mọi công việc, trong một nơi.</strong>
+            <p>Điều phối lịch khám và cập nhật hoạt động phòng khám với thông tin luôn trong tầm kiểm soát.</p>
+          </div>
+          <div className="admin-security-list" aria-label="Các công cụ quản trị">
+            <div><span className="admin-auth-feature-icon"><AdminIcon name="calendar" size={19} /></span><span><strong>Lịch hẹn & tiếp nhận</strong><small>Theo dõi và xử lý lịch khám</small></span></div>
+            <div><span className="admin-auth-feature-icon"><AdminIcon name="users" size={19} /></span><span><strong>Bác sĩ & chuyên khoa</strong><small>Quản lý đội ngũ và danh mục</small></span></div>
+            <div><span className="admin-auth-feature-icon"><AdminIcon name="chart" size={19} /></span><span><strong>Báo cáo hoạt động</strong><small>Nắm bắt tình hình phòng khám</small></span></div>
+          </div>
+          <div className="admin-auth-panel-footer"><span aria-hidden="true" />Một không gian làm việc an toàn cho đội ngũ y tế</div>
         </aside>
       </section>
     );
   }
 
   if (!dashboard) {
+    if (loading || !adminChecked) {
+      return <TrangDangTai label="Không gian quản trị" title="Đang xác minh quyền quản trị" message="MidHealth đang chuẩn bị không gian làm việc của bạn." />;
+    }
     return (
-      <section className="admin-login-page admin-access-page">
+      <section className="admin-login-page admin-access-page" aria-labelledby="admin-access-title">
         <div className="admin-login-card">
-          <button type="button" className="admin-back-link" onClick={onBackHome}>Về trang chủ</button>
-          <span className="admin-eyebrow">Kiểm tra quyền quản trị</span>
-          <h1>{loading || !adminChecked ? 'Đang xác minh tài khoản admin' : 'Không thể vào trang admin'}</h1>
+          <div className="admin-auth-brand"><BieuTuongLogo showMark /></div>
+          <button type="button" className="admin-back-link" onClick={onBackHome}><AdminIcon name="arrowLeft" size={17} /><span>Quay về trang chủ</span></button>
+          <span className="admin-access-mark"><AdminIcon name="info" size={22} /></span>
+          <span className="admin-eyebrow">Không thể xác minh quyền truy cập</span>
+          <h1 id="admin-access-title">Chưa thể mở trang quản trị</h1>
           <p>
             Tài khoản hiện tại là <strong>{currentAdminEmail}</strong>. Tài khoản cần có quyền quản trị và đang hoạt động để mở trang này.
           </p>
-          {message ? <div className="admin-alert">{message}</div> : null}
+          {message ? <div className="admin-alert" role="alert"><AdminIcon name="info" size={18} /><span>{message}</span></div> : null}
           <div className="admin-access-actions">
             <button type="button" onClick={loadDashboard} disabled={loading}>{loading ? 'Đang kiểm tra...' : 'Kiểm tra lại'}</button>
             <button type="button" onClick={handleLogout}>Đăng xuất để đổi tài khoản</button>
@@ -686,119 +480,141 @@ export default function AdminDashboard({ onBackHome }) {
     );
   }
 
+  const activePage = ADMIN_PAGES[activeTab] || ADMIN_PAGES.dashboard;
+  const requestAdmin = (path, options) => adminRequest(path, backendToken, options);
+  const overviewRevision = `${dashboardRevision}:${overviewRetry}`;
+  const adminName = dashboard.admin?.fullName || currentAdminEmail || 'Admin';
+  const linkedDoctorIds = new Set((dashboard.users || []).map(user => user.doctor_id).filter(Boolean));
+  const unlinkedDoctors = dashboard.doctorAccountsAvailable
+    ? (dashboard.doctors || []).filter(doctor => doctor.is_active && !linkedDoctorIds.has(doctor.id)).length
+    : null;
+
   return (
-    <section className="admin-shell">
+    <section className={`admin-shell${sidebarCollapsed ? ' is-collapsed' : ''}${mobileSidebarOpen ? ' is-mobile-open' : ''}`}>
+      {mobileSidebarOpen && <button className="admin-mobile-backdrop" type="button" aria-label="Đóng menu quản trị" onClick={() => setMobileSidebarOpen(false)} />}
       <aside className="admin-sidebar">
-        <div className="admin-brand">
-          <span>MH</span>
-          <div>
-            <strong>MidHealth</strong>
-            <small>Trung tâm quản trị</small>
-          </div>
+        <div className="admin-brand-row">
+          <button className="admin-brand" type="button" onClick={() => { setActiveTab('dashboard'); setMobileSidebarOpen(false); }} aria-label="MidHealth Administration">
+            <strong className="admin-wordmark"><MidHealthBrandMark />Mid<span>Health</span></strong>
+            <span className="admin-brand-caption">ADMIN WORKSPACE</span>
+          </button>
+          <button className="admin-sidebar-collapse" type="button"
+            aria-label={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+            onClick={() => setSidebarCollapsed(value => !value)}>
+            <AdminIcon name="menu" />
+            <span className="admin-sidebar-collapse-hint" aria-hidden="true">{sidebarCollapsed ? 'Mở rộng' : 'Thu gọn'}</span>
+          </button>
         </div>
-        <nav className="admin-nav-group" aria-label="Vận hành phòng khám">
-          <span className="admin-nav-label">Vận hành phòng khám</span>
-          <button className={activeTab === 'appointments' ? 'active' : ''} type="button" onClick={() => setActiveTab('appointments')}><span>Lịch hẹn</span><small>{formatNumber(metrics.todayAppointments)}</small></button>
-          <button className={activeTab === 'schedule' ? 'active' : ''} type="button" onClick={() => setActiveTab('schedule')}>Lịch làm việc</button>
-        </nav>
-        <nav className="admin-nav-group" aria-label="Dữ liệu phòng khám">
-          <span className="admin-nav-label">Dữ liệu phòng khám</span>
-          <button className={activeTab === 'clinic' ? 'active' : ''} type="button" onClick={() => setActiveTab('clinic')}>Thông tin phòng khám</button>
-          <button className={activeTab === 'clinic-catalog' ? 'active' : ''} type="button" onClick={() => setActiveTab('clinic-catalog')}><span>Bác sĩ & chuyên khoa</span></button>
-          <button className={activeTab === 'users' ? 'active' : ''} type="button" onClick={() => setActiveTab('users')}><span>Tài khoản</span><small>{formatNumber(metrics.totalUsers)}</small></button>
-          <button className={activeTab === 'reports' ? 'active' : ''} type="button" onClick={() => setActiveTab('reports')}>Báo cáo</button>
-          <button className={activeTab === 'audit' ? 'active' : ''} type="button" onClick={() => setActiveTab('audit')}><span>Nhật ký</span></button>
+        <nav className="admin-primary-nav" aria-label="Điều hướng quản trị">
+          {ADMIN_NAV_GROUPS.map(group => <div className="admin-nav-group" key={group.label}>
+            <span className="admin-nav-label">{group.label}</span>
+            {group.items.map(([tab, label, icon]) => <button key={tab} className={activeTab === tab ? 'active' : ''} type="button" title={sidebarCollapsed ? label : undefined} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => {
+              if (tab === 'appointments' && activeTab !== tab) openAppointments();
+              else {
+                if (tab === 'clinic-catalog' && activeTab !== tab) setCatalogSearchSelection(null);
+                if (tab === 'schedule' && activeTab !== tab) setScheduleDoctorId('');
+                if (tab === 'users' && activeTab !== tab) setAccountSelection(null);
+                if (tab === 'audit' && activeTab !== tab) setAuditAccount(null);
+                setActiveTab(tab);
+                setMobileSidebarOpen(false);
+              }
+            }}>
+              <AdminIcon name={icon} /><span className="admin-nav-text">{label}</span>
+              {tab === 'appointments' && Number(metrics.pendingAppointments) > 0 && <small>{formatNumber(metrics.pendingAppointments)}</small>}
+            </button>)}
+          </div>)}
         </nav>
         <div className="admin-sidebar-account">
-          <span>Đang đăng nhập</span>
-          <strong>{currentAdminEmail}</strong>
+          <span className="admin-avatar">{String(currentAdminEmail || 'A').slice(0, 1).toUpperCase()}</span>
+          <div><span>Quản trị viên</span><strong>{currentAdminEmail}</strong></div>
         </div>
       </aside>
 
       <main className="admin-main">
-        <header className="admin-topbar">
-          <div>
-            <span className="admin-eyebrow">Bảng điều khiển vận hành</span>
-            <h1>Quản trị MidHealth</h1>
-            <p>Quản lý phòng khám · {currentAdminEmail}</p>
+        <header className={`admin-topbar${activeTab === 'dashboard' ? ' is-overview' : ''}`}>
+          <div className="admin-topbar-heading">
+            <button className="admin-mobile-menu" type="button" aria-label="Mở điều hướng quản trị" aria-expanded={mobileSidebarOpen} onClick={() => setMobileSidebarOpen(value => !value)}><AdminIcon name="menu" /></button>
+            {activeTab === 'dashboard' ? <AdminOverviewSearch request={requestAdmin} onAppointments={openAppointments} onCatalog={selection => {
+              setCatalogSearchSelection(selection);
+              setActiveTab('clinic-catalog');
+            }} /> : <div>
+              <div className="admin-breadcrumb"><span>Trang quản trị</span><span aria-hidden="true">/</span><strong>{activePage.title}</strong></div>
+            </div>}
           </div>
-          <div className="admin-topbar-actions"><button type="button" onClick={onBackHome}>Xem website ↗</button>
-            <button type="button" onClick={loadDashboard} disabled={loading}>{loading ? 'Đang tải...' : 'Làm mới'}</button>
-            <button type="button" onClick={handleLogout}>Đăng xuất</button>
-          </div>
+          {activeTab === 'dashboard' ? <div className="admin-overview-toolbar-actions">
+            <button className="admin-button admin-overview-bell" type="button" onClick={() => openAppointments('pending')}
+              aria-label={`Lịch chờ xác nhận: ${formatNumber(metrics.pendingAppointments)}`}>
+              <AdminIcon name="bell" size={21} />{Number(metrics.pendingAppointments) > 0 && <span>{formatNumber(metrics.pendingAppointments)}</span>}
+            </button>
+            <button className="admin-button admin-overview-website" type="button" onClick={onBackHome} aria-label="Website phòng khám">
+              <AdminIcon name="external" size={17} /><span>Website phòng khám</span>
+            </button>
+            <details className="admin-overview-account" onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }} onKeyDown={event => {
+              if (event.key !== 'Escape') return;
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }}>
+              <summary aria-label="Tài khoản quản trị">
+                <AdminAvatar name={adminName} size="small" />
+                <span><strong>{adminName}</strong><small>Quản trị viên</small></span><AdminIcon name="chevron" size={16} />
+              </summary>
+              <button className="admin-button" type="button" onClick={handleLogout}><AdminIcon name="logout" size={17} />Đăng xuất</button>
+            </details>
+          </div> : <div className="admin-topbar-actions">
+            <button className="admin-quick-notice" type="button" onClick={() => openAppointments('pending')} title="Mở lịch chờ xác nhận"><AdminIcon name="bell" /><span>Lịch chờ</span>{Number(metrics.pendingAppointments) > 0 && <small>{formatNumber(metrics.pendingAppointments)}</small>}</button>
+            <button type="button" onClick={onBackHome}><AdminIcon name="external" /><span>Xem website</span></button>
+            <button type="button" onClick={loadDashboard} disabled={loading}><AdminIcon name="refresh" /><span>{loading ? 'Đang tải...' : 'Làm mới'}</span></button>
+            <button className="admin-logout-button" type="button" onClick={handleLogout}><AdminIcon name="logout" /><span>Đăng xuất</span></button>
+          </div>}
         </header>
 
         {message ? <div className="admin-alert">{message}</div> : null}
 
-        {activeTab === 'appointments' && <div className="admin-metric-grid">
-          <MetricCard label="Tài khoản hệ thống" value={formatNumber(metrics.totalUsers)} helper={`${formatNumber(metrics.totalPatients)} hồ sơ bệnh nhân`} />
-          <MetricCard label="Lịch hẹn hôm nay" value={formatNumber(metrics.todayAppointments)} helper={`${formatNumber(metrics.totalAppointments)} lịch hẹn toàn hệ thống`} tone="info" />
-          <MetricCard label="Doanh thu đã thu" value={formatMoney(metrics.revenue)} helper={`${formatNumber(metrics.paidPayments)} giao dịch thành công`} tone="success" />
-          <MetricCard label="Đội ngũ bác sĩ" value={formatNumber(metrics.totalDoctors)} helper="Bác sĩ của phòng khám" />
-        </div>}
+        {activeTab === 'dashboard' && <AdminOverview
+          request={requestAdmin}
+          revision={overviewRevision}
+          metrics={metrics}
+          unlinkedDoctors={unlinkedDoctors}
+          hasDemoData={Number(dashboard.demoData?.appointments) > 0}
+          period={overviewPeriod}
+          onPeriodChange={setOverviewPeriod}
+          onRefresh={refreshOverview}
+          refreshing={loading}
+          onOpenAppointments={openAppointments}
+          onNavigate={navigateFromOverview}
+          describeEvent={describeOverviewEvent}
+        />}
 
-        {activeTab === 'schedule' && <AdminSchedule request={(path, options) => adminRequest(path, backendToken, options)} />}
-        {activeTab === 'reports' && <ClinicReport request={(path) => adminRequest(path, backendToken)} />}
-        {activeTab === 'clinic' && <ClinicSettings profile={dashboard.clinic} request={async payload => adminRequest('/api/admin/clinic', backendToken, { method: 'PUT', body: JSON.stringify(payload) })} uploadImage={payload => adminRequest('/api/admin/clinic/catalog/image', backendToken, { method: 'POST', body: JSON.stringify(payload) })} onSaved={loadDashboard} />}
-        {activeTab === 'clinic-catalog' && <ClinicCatalog request={payload => adminRequest('/api/admin/clinic/catalog', backendToken, payload ? { method: 'POST', body: JSON.stringify(payload) } : {})} uploadImage={payload => adminRequest('/api/admin/clinic/catalog/image', backendToken, { method: 'POST', body: JSON.stringify(payload) })} onSaved={loadDashboard} />}
+        {activeTab === 'schedule' && <AdminSchedule request={requestAdmin} initialDoctorId={scheduleDoctorId} revision={dashboardRevision} onOpenAppointment={openAppointments} />}
+        {activeTab === 'reports' && <ClinicReport request={requestAdmin} revision={dashboardRevision} />}
+        {activeTab === 'clinic' && <ClinicSettings profile={dashboard.clinic} request={payload => adminRequest('/api/admin/clinic', backendToken, { method: 'PUT', body: JSON.stringify(payload) })} uploadImage={payload => adminRequest('/api/admin/clinic/catalog/image', backendToken, { method: 'POST', body: JSON.stringify(payload) })} onSaved={() => loadDashboard({ preserveOnError: true })} onCancel={() => setActiveTab('dashboard')} />}
+        {activeTab === 'clinic-catalog' && <ClinicCatalog accounts={dashboard.users || []} doctorAccountsAvailable={dashboard.doctorAccountsAvailable} searchSelection={catalogSearchSelection} request={payload => adminRequest('/api/admin/clinic/catalog', backendToken, payload ? { method: 'POST', body: JSON.stringify(payload) } : {})} uploadImage={payload => adminRequest('/api/admin/clinic/catalog/image', backendToken, { method: 'POST', body: JSON.stringify(payload) })} onSaved={() => loadDashboard({ preserveOnError: true })} onManageAccount={openDoctorAccountManagement} onOpenSchedule={doctorId => { setScheduleDoctorId(doctorId); setActiveTab('schedule'); }} />}
 
-        {activeTab === 'appointments' ? (
-          <section className="admin-card">
-            <div className="admin-section-heading"><div><h2>Lịch hẹn bệnh nhân</h2><p>Hiển thị mọi lịch chờ xử lý và 500 lịch gần nhất; bộ lọc áp dụng trong danh sách này.</p></div><span className="admin-count">{filteredAppointments.length} lịch trong danh sách</span></div>
-            {!dashboard.visitWorkflowAvailable && <p className="admin-alert" role="status">Quy trình tiếp nhận và xử lý bác sĩ vắng/trễ đang chờ cập nhật dữ liệu. Danh sách lịch hẹn vẫn có thể xem và cập nhật trạng thái.</p>}
-          <div className="admin-review-toolbar"><input aria-label="Tìm lịch hẹn" placeholder="Tên bệnh nhân, điện thoại, bác sĩ" value={appointmentKeyword} onChange={e => setAppointmentKeyword(e.target.value)} /><input type="date" aria-label="Ngày khám" value={appointmentDate} onChange={e => setAppointmentDate(e.target.value)} /><select aria-label="Trạng thái lịch" value={appointmentStatus} onChange={e => setAppointmentStatus(e.target.value)}><option value="">Tất cả trạng thái</option>{['pending', 'confirmed', 'completed', 'cancelled', 'no_show'].map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></div>{!filteredAppointments.length && <p className="admin-empty-panel">Không có lịch hẹn phù hợp.</p>}
-            <div className="admin-table-wrap">
-              <table className="admin-table">
-                <thead><tr><th>Bệnh nhân</th><th>Ngày khám</th><th>Nơi khám</th><th>Thanh toán</th><th>Trạng thái</th><th>Tiếp nhận</th></tr></thead>
-                <tbody>
-                  {filteredAppointments.map((appointment) => (
-                    <tr key={appointment.id}>
-                      <td><strong>{appointment.patient_name}</strong><small>{appointment.patient_phone || 'Chưa có SĐT'}</small><small>{appointment.queue_tickets?.[0]?.appointment_code || ''}</small></td>
-                      <td>{formatDate(appointment.appointment_date)}<small>{appointment.appointment_time_text || 'Chưa chọn giờ'}</small></td>
-                      <td>{appointment.doctors?.full_name || 'Chưa xác định'}</td>
-                      <td>{formatMoney(appointment.final_amount)}<small><StatusPill value={appointment.payment_status} /></small>{appointment.payment_status === 'pending' && <small>PayPal đang chờ đối soát; kiểm tra giao dịch trước khi hủy lịch.</small>}{appointment.status === 'cancelled' && appointment.payment_status === 'paid' && <small>Cần đối soát / hoàn cọc thủ công</small>}</td>
-                      <td><StatusPill value={appointment.status} />{!['completed', 'cancelled', 'no_show'].includes(appointment.status) && <select aria-label={'Cập nhật lịch ' + appointment.patient_name} disabled={actionId === appointment.id} value="" onChange={event => updateAppointment(appointment.id, event.target.value)}><option value="">Cập nhật trạng thái</option>{appointment.payment_status === 'paid' && <option value="confirmed">Xác nhận</option>}{appointment.payment_status !== 'pending' && <option value="cancelled">Hủy lịch</option>}{appointment.status === 'confirmed' && <option value="no_show">Không đến sau 15 phút</option>}</select>}</td>
-                      <td className="admin-actions">
-                        {dashboard.visitWorkflowAvailable && appointment.status === 'confirmed' && <>
-                          {!appointment.clinician_absent && (!appointment.checked_in_at ? <button type="button" onClick={() => openVisitAction(appointment, 'check-in')}>Đối chiếu và tiếp nhận</button> : <small>Đã tiếp nhận · bác sĩ ghi kết quả khám</small>)}
-                          {!appointment.clinician_absent && <button type="button" onClick={() => openVisitAction(appointment, 'delay')}>Bác sĩ trễ</button>}
-                          {!appointment.clinician_absent && <button type="button" onClick={() => openVisitAction(appointment, 'absent')}>Bác sĩ vắng</button>}
-                          {!appointment.checked_in_at && <button type="button" onClick={() => openVisitAction(appointment, 'reschedule')}>Chuyển lịch</button>}
-                        </>}
-                        {appointment.clinician_absent && <small>Cần liên hệ đổi lịch hoặc hủy và xử lý thanh toán.</small>}
-                        {appointment.delay_minutes > 0 && <small>Trễ dự kiến {appointment.delay_minutes} phút</small>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        ) : null}
+        {activeTab === 'appointments' && <AdminAppointments
+          request={(path, options) => adminRequest(path, backendToken, options)}
+          metrics={metrics}
+          doctors={dashboard.doctors || []}
+          visitWorkflowAvailable={dashboard.visitWorkflowAvailable}
+          onVisitAction={openVisitAction}
+          onUpdateStatus={updateAppointment}
+          onBookingCreated={() => loadDashboard({ preserveOnError: true })}
+          filterRequest={appointmentFilterRequest}
+          revision={dashboardRevision}
+        />}
 
-        {activeTab === 'users' && <section className="admin-card"><div className="admin-section-heading"><div><h2>Tài khoản phòng khám</h2><p>Quản lý tài khoản đăng nhập và quyền truy cập của nhân viên, bác sĩ.</p></div><span className="admin-count">{formatNumber(filteredAccounts.length)} tài khoản</span></div>
-          <p className="admin-account-guide">Chọn đúng phần theo đối tượng cần cấp quyền. Đây là hai quy trình độc lập, không cần thực hiện lần lượt.</p>
-          {!dashboard.firebaseAdminConfigured && <p className="admin-password-reset-readiness" role="status">Backend chưa cấu hình Firebase Admin service account nên chưa thể đổi mật khẩu.</p>}
-          <div className="admin-account-flow"><h3>Nhân viên phòng khám</h3><p>Dùng cho lễ tân hoặc nhân viên chưa có tài khoản. Nhập thông tin nhân viên và tự đặt mật khẩu dễ nhớ để chuyển riêng cho họ.</p><form noValidate className="admin-account-create-form admin-account-create-staff" onSubmit={createStaff}><input name="fullName" aria-label="Họ tên nhân viên" placeholder="Họ tên nhân viên" maxLength={120} value={staffAccount.fullName} onChange={event => setStaffAccount({ ...staffAccount, fullName: event.target.value })} /><input name="email" aria-label="Email nhân viên" type="email" maxLength={254} placeholder="Email đăng nhập của nhân viên" value={staffAccount.email} onChange={event => setStaffAccount({ ...staffAccount, email: event.target.value })} /><PasswordField label="Mật khẩu (tối thiểu 8 ký tự)" name="password" value={staffAccount.password} onChange={event => setStaffAccount({ ...staffAccount, password: event.target.value })} /><PasswordField label="Nhập lại mật khẩu" name="confirmPassword" value={staffAccount.confirmPassword} onChange={event => setStaffAccount({ ...staffAccount, confirmPassword: event.target.value })} /><button type="submit" disabled={actionId === 'create-staff'}>{actionId === 'create-staff' ? 'Đang tạo...' : 'Tạo tài khoản nhân viên'}</button></form></div>
-          {createdStaffCredentials && <AccountCredentialsCard title="Tài khoản nhân viên đã tạo" email={createdStaffCredentials.email} password={createdStaffCredentials.password} onDismiss={() => setCreatedStaffCredentials(null)} />}
-          {dashboard.doctorAccountsAvailable ? <div className="admin-account-flow"><h3>Bác sĩ đã có hồ sơ</h3><p>Chọn hồ sơ bác sĩ chưa có tài khoản, vai trò và tự đặt mật khẩu dễ nhớ.</p><form noValidate className="admin-account-create-form admin-account-create-doctor" onSubmit={createDoctor}><select name="doctorId" aria-label="Chọn bác sĩ để tạo tài khoản" value={doctorAccount.doctorId} onChange={e => setDoctorAccount({ ...doctorAccount, doctorId: e.target.value })}><option value="">Chọn bác sĩ chưa có tài khoản</option>{(dashboard.doctors || []).filter(doctor => doctor.is_active && !(dashboard.users || []).some(account => account.doctor_id === doctor.id)).map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.full_name}</option>)}</select><select aria-label="Vai trò bác sĩ" value={doctorAccount.role} onChange={e => setDoctorAccount({ ...doctorAccount, role: e.target.value })}><option value="doctor">Bác sĩ chuyên khoa</option><option value="head">Trưởng khoa</option></select><PasswordField label="Mật khẩu (tối thiểu 8 ký tự)" name="password" value={doctorAccount.password} onChange={e => setDoctorAccount({ ...doctorAccount, password: e.target.value })} /><PasswordField label="Nhập lại mật khẩu" name="confirmPassword" value={doctorAccount.confirmPassword} onChange={e => setDoctorAccount({ ...doctorAccount, confirmPassword: e.target.value })} /><button type="submit" disabled={actionId === 'create-doctor'}>{actionId === 'create-doctor' ? 'Đang tạo...' : 'Cấp tài khoản bác sĩ'}</button></form>{createdDoctorCredentials && <AccountCredentialsCard title="Tài khoản bác sĩ đã tạo" email={createdDoctorCredentials.email} password={createdDoctorCredentials.password} onDismiss={() => setCreatedDoctorCredentials(null)} />}</div> : <p className="admin-alert" role="status">Tạo tài khoản bác sĩ đang chờ cập nhật dữ liệu.</p>}
-          {passwordResetTarget && <form noValidate className="admin-password-reset-form" onSubmit={submitPasswordReset}><div><strong>Đặt mật khẩu mới cho {passwordResetTarget.full_name || passwordResetTarget.email}</strong><p>Mật khẩu được cập nhật trực tiếp trên Firebase. Sau khi lưu, người dùng đăng nhập bằng mật khẩu mới; các phiên đăng nhập cũ sẽ bị thu hồi.</p></div><PasswordField label="Mật khẩu mới (tối thiểu 8 ký tự)" name="password" value={passwordResetDraft.password} onChange={e => setPasswordResetDraft({ ...passwordResetDraft, password: e.target.value })} /><PasswordField label="Nhập lại mật khẩu mới" name="confirmPassword" value={passwordResetDraft.confirmPassword} onChange={e => setPasswordResetDraft({ ...passwordResetDraft, confirmPassword: e.target.value })} /><div className="admin-password-reset-actions"><button type="submit" disabled={actionId === `password:${passwordResetTarget.id}`}>{actionId === `password:${passwordResetTarget.id}` ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}</button><button type="button" onClick={() => setPasswordResetTarget(null)}>Hủy</button></div></form>}
-          {passwordResetNotice && <p className="admin-password-reset-success" role="status">{passwordResetNotice}</p>}
-          <div className="admin-review-toolbar"><input aria-label="Tìm người dùng" placeholder="Tìm họ tên hoặc email" value={accountKeyword} onChange={e => setAccountKeyword(e.target.value)} /><select aria-label="Lọc vai trò" value={accountKindFilter} onChange={e => setAccountKindFilter(e.target.value)}><option value="all">Tất cả</option><option value="patient">Người dùng</option><option value="doctor">Bác sĩ</option><option value="head">Trưởng khoa</option><option value="staff">Nhân viên</option><option value="admin">Admin</option></select></div>
-          <div className="admin-table-wrap admin-account-table-wrap"><table className="admin-table"><thead><tr><th>Người dùng</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredAccounts.map(item => <tr key={item.id}><td><strong>{item.full_name || 'Chưa cập nhật'}</strong><small>{item.email}</small></td><td>{item.role === 'admin' ? 'Admin' : item.role === 'doctor' ? 'Bác sĩ' : item.role === 'head' ? 'Trưởng khoa' : item.role === 'staff' ? 'Nhân viên' : 'Người dùng'}</td><td><StatusPill value={item.status} /></td><td className="admin-actions">{['doctor', 'head'].includes(item.role) ? <select aria-label={'Vai trò bác sĩ ' + item.email} value={item.role} disabled={actionId === item.id} onChange={e => updateUser(item.id, { role: e.target.value })}><option value="doctor">Bác sĩ</option><option value="head">Trưởng khoa</option></select> : <select aria-label={'Vai trò của ' + item.email} value={item.role} disabled={actionId === item.id || item.id === dashboard.admin.id} onChange={e => updateUser(item.id, { role: e.target.value })}><option value="patient">Người dùng</option><option value="staff">Nhân viên</option><option value="admin">Admin</option></select>}{['doctor', 'head', 'staff'].includes(item.role) && item.auth_provider === 'password' && <button className="admin-action-primary" disabled={!dashboard.firebaseAdminConfigured || actionId === item.id || actionId === `password:${item.id}`} title={!dashboard.firebaseAdminConfigured ? 'Backend chưa cấu hình Firebase Admin service account' : undefined} onClick={() => resetClinicPassword(item)}>{actionId === `password:${item.id}` ? '\u0110ang c\u1EA5p...' : 'C\u1EA5p l\u1EA1i m\u1EADt kh\u1EA9u'}</button>}<button disabled={actionId === item.id || item.id === dashboard.admin.id} onClick={() => updateUser(item.id, { status: item.status === 'active' ? 'disabled' : 'active' })}>{item.status === 'active' ? 'Khóa' : 'Mở'}</button></td></tr>)}</tbody></table></div>{!filteredAccounts.length && <p className="admin-empty-panel">Không có người dùng phù hợp.</p>}
-        </section>}
-
-        {activeTab === 'audit' ? (
-          <section className="admin-card">
-            <div className="admin-section-heading">
-              <div>
-                <h2>Nhật ký vận hành</h2>
-                <p>Tra cứu thao tác hệ thống đã ghi nhận theo người thực hiện, loại sự kiện và thời gian.</p>
-              </div>
-            </div>
-            <AuditEventList request={(path, options) => adminRequest(path, backendToken, options)} />
-          </section>
-        ) : null}
+        {activeTab === 'users' && <AdminAccounts
+          request={requestAdmin} accounts={dashboard.users || []} doctors={dashboard.doctors || []}
+          adminId={dashboard.admin.id} doctorAccountsAvailable={dashboard.doctorAccountsAvailable}
+          firebaseAdminConfigured={dashboard.firebaseAdminConfigured} selection={accountSelection} revision={dashboardRevision}
+          onRefresh={() => loadDashboard({ preserveOnError: true })}
+          onViewDoctor={doctor => {
+            setCatalogSearchSelection({ type: 'doctor', id: doctor.id, label: doctor.full_name });
+            setActiveTab('clinic-catalog');
+          }}
+          onViewAudit={account => { setAuditAccount(account); setActiveTab('audit'); }} />}
+        {activeTab === 'audit' && <AdminAudit key={auditAccount?.id || 'all'} account={auditAccount} request={requestAdmin} revision={dashboardRevision} />}
       </main>
       {visitAction && (
         <div className="app-confirm-backdrop">
@@ -807,12 +623,26 @@ export default function AdminDashboard({ onBackHome }) {
             <section>
               <p>Mã phiếu: {visitAction.appointment.queue_tickets?.[0]?.appointment_code || '—'} · {visitAction.appointment.patient_name}</p>
               {visitAction.action === 'check-in' && <>
-                <p>Yêu cầu người đến khám tự nêu họ tên và ngày sinh; đối chiếu giấy tờ trước khi nhập. Không dùng mã phiếu làm thông tin định danh duy nhất.</p>
+                <p>Đối chiếu họ tên và số điện thoại đăng ký của người bệnh. Check-in chỉ hoàn tất sau khi đối soát và thu đủ toàn bộ phí khám tại quầy.</p>
+                {visitPaymentLoading && <p role="status">Đang đối chiếu các khoản thanh toán…</p>}
+                {visitPaymentSummary && <div className="admin-counter-payment-summary">
+                  <div><span>Phí khám</span><strong>{formatMoney(visitAction.appointment.final_amount)}</strong></div>
+                  <div><span>Đã ghi nhận</span><strong>{formatMoney(visitPaymentSummary.amount_paid)}</strong></div>
+                  <div><span>Còn phải thu</span><strong>{formatMoney(visitPaymentSummary.amount_due)}</strong></div>
+                </div>}
+                {['pending', 'refunded'].includes(visitAction.appointment.payment_status) && <p role="alert">Giao dịch đang chờ hoặc đã hoàn tiền. Hãy đối soát trước khi thu thêm tại quầy.</p>}
+                {visitAction.appointment.appointment_date !== clinicToday() && <p role="alert">Chỉ tiếp nhận vào đúng ngày khám đã hẹn.</p>}
+                {visitAction.appointment.clinician_absent && <p role="alert">Bác sĩ đang được ghi nhận vắng mặt; chưa thể check-in.</p>}
                 <label>Họ tên do bệnh nhân cung cấp<input required minLength="2" maxLength="160" autoComplete="off" value={visitForm.patientName || ''} onChange={e => setVisitForm({ ...visitForm, patientName: e.target.value })} /></label>
-                <label>Ngày sinh do bệnh nhân cung cấp<input required type="date" max={clinicToday()} value={visitForm.birthDate || ''} onChange={e => setVisitForm({ ...visitForm, birthDate: e.target.value })} /></label>
+                <label>Số điện thoại đã đăng ký<input required type="tel" inputMode="tel" maxLength="20" autoComplete="off" placeholder="Ví dụ: 0901234567" value={visitForm.phone || ''} onChange={e => setVisitForm({ ...visitForm, phone: e.target.value })} /></label>
+                <label className="admin-counter-payment-confirm"><input type="checkbox" checked={visitForm.confirmFullPayment === true} onChange={e => setVisitForm({ ...visitForm, confirmFullPayment: e.target.checked })} />
+                  <span>{Number(visitPaymentSummary?.amount_due || 0) > 0
+                    ? `Tôi xác nhận đã thu đủ ${formatMoney(visitPaymentSummary.amount_due)} còn lại tại quầy.`
+                    : 'Tôi đã đối chiếu hồ sơ và xác nhận người bệnh đã thanh toán đủ phí khám.'}</span>
+                </label>
               </>}
-              {visitAction.action === 'delay' && <><label>Số phút trễ dự kiến<input type="number" min="1" max="240" required value={visitForm.minutes || ''} onChange={e => setVisitForm({ ...visitForm, minutes: Number(e.target.value) })} /></label><label>Ghi chú cho bệnh nhân<input maxLength={500} value={visitForm.note || ''} onChange={e => setVisitForm({ ...visitForm, note: e.target.value })} /></label></>}
-              {visitAction.action === 'absent' && <p>Bệnh nhân sẽ thấy thông báo bác sĩ vắng. Nhân viên cần liên hệ trực tiếp để đổi lịch/bác sĩ hoặc hủy và xử lý khoản đã thanh toán.</p>}
+              {visitAction.action === 'delay' && <><label>Số phút trễ dự kiến<input type="number" min="1" max="240" required value={visitForm.minutes || ''} onChange={e => setVisitForm({ ...visitForm, minutes: Number(e.target.value) })} /></label><label>Lý do bác sĩ trễ<textarea required minLength={5} maxLength={500} value={visitForm.reason || ''} onChange={e => setVisitForm({ ...visitForm, reason: e.target.value })} placeholder="Ghi rõ nguyên nhân và hướng dẫn người bệnh." /></label></>}
+              {visitAction.action === 'absent' && <><p>Hệ thống sẽ lưu ngoại lệ, gửi thông báo trong MidHealth và giữ lịch để phòng khám liên hệ đổi lịch hoặc hủy theo chính sách thanh toán.</p><label>Lý do bác sĩ vắng<textarea required minLength={5} maxLength={500} value={visitForm.reason || ''} onChange={e => setVisitForm({ ...visitForm, reason: e.target.value })} placeholder="Ghi rõ lý do và kế hoạch liên hệ người bệnh." /></label></>}
               {visitAction.action === 'reschedule' && <>
                 <p>Chỉ chuyển sang bác sĩ cùng chuyên khoa và giờ còn chỗ. Hãy xác nhận giờ mới với bệnh nhân trước khi lưu. Mã phiếu và khoản đã thanh toán được giữ nguyên.</p>
                 <label>Bác sĩ thay thế<select required value={visitForm.doctorId || ''} onChange={e => { const doctorId = e.target.value; setVisitForm({ ...visitForm, doctorId, slotId: '' }); loadRescheduleSlots(doctorId, visitForm.fromDate); }}><option value="">Chọn bác sĩ</option>{rescheduleDoctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}</select></label>
@@ -823,7 +653,7 @@ export default function AdminDashboard({ onBackHome }) {
               </>}
               {message && <p role="alert">{message}</p>}
             </section>
-            <footer><button type="button" onClick={() => { rescheduleRequestVersion.current++; setVisitAction(null); setMessage(''); setRescheduleLoading(false); }}>Đóng</button><button className="confirm" disabled={actionId === visitAction.id || rescheduleLoading} type="submit">{actionId === visitAction.id ? 'Đang lưu...' : 'Xác nhận'}</button></footer>
+            <footer><button type="button" onClick={() => { rescheduleRequestVersion.current++; visitPaymentRequestVersion.current++; setVisitAction(null); setVisitPaymentSummary(null); setVisitPaymentLoading(false); setMessage(''); setRescheduleLoading(false); }}>Đóng</button><button className="confirm" disabled={actionId === visitAction.id || rescheduleLoading || visitCheckInBlocked} type="submit">{actionId === visitAction.id ? 'Đang lưu...' : visitAction.action === 'check-in' ? visitAction.appointment.checked_in_at ? 'Xác nhận thu đủ phí' : 'Thu đủ phí và check-in' : 'Xác nhận'}</button></footer>
           </form>
         </div>
       )}

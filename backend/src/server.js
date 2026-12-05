@@ -1,4 +1,4 @@
-import { getAdminSchedule, saveAdminSlot, updateAdminSlot, updateAdminUnavailability,
+import { getAdminClinicSchedule, getAdminSchedule, saveAdminSlot, updateAdminSlot, updateAdminUnavailability,
   getDoctorScheduleProposals, submitDoctorScheduleProposal, reviewDoctorScheduleProposal } from './admin_schedule_service.js';
 import { getSchedulePlanCalendar, getSchedulePlanDetail, previewSchedulePlan, saveSchedulePlan } from './doctor_schedule_plan_service.js';
 import { createDoctorAccount } from './doctor_account_service.js';
@@ -8,7 +8,9 @@ import { getDepartmentAppointments, getDepartmentCalendar, getDepartmentDirector
 import { getClinic, saveClinic } from './clinic_service.js';
 import { listStaffAppointments, checkInByCode, listCounterPatients, listCounterSlots, createCounterBooking, createPatientAtCounter, updatePatientAtCounter } from './staff_service.js';
 import { createStaffAccount } from './staff_account_service.js';
+import { createPatientAccount } from './patient_account_service.js';
 import { getClinicActivityReport } from './clinic_report_service.js';
+import { getAdminReportDetails } from './admin_report_service.js';
 import { getDoctorLeaveRequests, getDoctorLeaveImpact, createDoctorLeaveRequest, resubmitDoctorLeaveRequest, reviewDoctorLeaveRequest, withdrawDoctorLeaveRequest,
   getDoctorLeaveRescheduleAlternatives, createDoctorLeaveRescheduleProposal,
   getDoctorLeaveReferralRescheduleAlternatives, createDoctorLeaveReferralRescheduleProposal } from './doctor_leave_service.js';
@@ -21,11 +23,15 @@ import { requirePortal, requireRoles, APP_ROLES } from './authorization_service.
 import { applyCorsHeaders } from './cors.js';
 import {
   getAdminDashboard,
+  getAdminAccountContacts,
+  getAdminAppointments,
+  getAdminAppointmentDetail,
   getAdminAuditEvents,
   updateUserAsAdmin,
   resetClinicUserPasswordAsAdmin,
   updateAppointmentAsAdmin,
   checkInAppointmentAsAdmin,
+  getClinicCounterPaymentSummary,
   updateVisitDisruptionAsAdmin,
   rescheduleAppointmentAsAdmin,
 } from './admin_service.js';
@@ -508,6 +514,40 @@ async function routeRequest(request, response) {
     return;
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/admin/appointments') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bằng tài khoản admin.' }); return; }
+    try {
+      const result = await getAdminAppointments(user, Object.fromEntries(url.searchParams.entries()));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch {
+      sendJson(response, 500, { message: 'Không thể tải danh sách lịch hẹn.' });
+    }
+    return;
+  }
+
+  if (request.method === 'GET' && /^\/api\/admin\/appointments\/[^/]+$/.test(url.pathname)) {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bằng tài khoản admin.' }); return; }
+    try {
+      const appointmentId = decodeURIComponent(url.pathname.split('/').pop());
+      const result = await getAdminAppointmentDetail(user, appointmentId);
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch {
+      sendJson(response, 500, { message: 'Không thể tải chi tiết lịch hẹn.' });
+    }
+    return;
+  }
+
+  if (request.method === 'GET' && /^\/api\/admin\/appointments\/[^/]+\/counter-payment$/.test(url.pathname)) {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập quản trị viên.' }); return; }
+    const appointmentId = url.pathname.split('/').at(-2);
+    const result = await getClinicCounterPaymentSummary(user, appointmentId);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+
   if (request.method === 'POST' && /^\/api\/admin\/appointments\/[^/]+\/(check-in|disruption|reschedule)$/.test(url.pathname)) {
     const user = await getUserFromRequest(request);
     if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập quản trị viên.' }); return; }
@@ -543,6 +583,18 @@ async function routeRequest(request, response) {
     return;
   }
 
+  if (request.method === 'POST' && url.pathname === '/api/admin/patient-accounts') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập admin.' }); return; }
+    try {
+      const result = await createPatientAccount(user, await readBody(request));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch {
+      sendJson(response, 400, { message: 'Dữ liệu tài khoản bệnh nhân không hợp lệ.' });
+    }
+    return;
+  }
+
   if (url.pathname === '/api/staff/appointments' && request.method === 'GET') {
     const result = await listStaffAppointments(await getUserFromRequest(request), url.searchParams.get('code'));
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
@@ -552,6 +604,16 @@ async function routeRequest(request, response) {
     const result = await getClinicActivityReport(await getUserFromRequest(request), {
       from: url.searchParams.get('from'), to: url.searchParams.get('to'),
       specialtyId: url.searchParams.get('specialtyId'), doctorId: url.searchParams.get('doctorId'),
+      dataSource: url.searchParams.get('dataSource') || 'all',
+    });
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/admin/reports/details' && request.method === 'GET') {
+    const result = await getAdminReportDetails(await getUserFromRequest(request), {
+      view: url.searchParams.get('view'), from: url.searchParams.get('from'), to: url.searchParams.get('to'),
+      specialtyId: url.searchParams.get('specialtyId'), doctorId: url.searchParams.get('doctorId'),
+      dataSource: url.searchParams.get('dataSource'),
     });
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
@@ -973,10 +1035,26 @@ async function routeRequest(request, response) {
         page: url.searchParams.get('page'), pageSize: url.searchParams.get('pageSize'),
         eventType: url.searchParams.get('eventType'), actorRole: url.searchParams.get('actorRole'),
         from: url.searchParams.get('from'), to: url.searchParams.get('to'),
+        search: url.searchParams.get('search'), accountId: url.searchParams.get('accountId'),
+        action: url.searchParams.get('action'), entityType: url.searchParams.get('entityType'),
+        outcome: url.searchParams.get('outcome'), sort: url.searchParams.get('sort'),
+        snapshot: url.searchParams.get('snapshot'), enrich: url.searchParams.get('lite') !== '1',
       });
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch {
       sendJson(response, 500, { message: 'Không thể tải nhật ký quản trị.' });
+    }
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/admin/users/contacts') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bằng tài khoản admin.' }); return; }
+    try {
+      const result = await getAdminAccountContacts(user);
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch {
+      sendJson(response, 500, { message: 'Không thể tải thông tin liên hệ tài khoản.' });
     }
     return;
   }
@@ -1016,6 +1094,20 @@ async function routeRequest(request, response) {
           : 'Backend gặp lỗi khi cấp lại mật khẩu. Hãy kiểm tra log backend để biết nguyên nhân.',
       });
     }
+    return;
+  }
+
+  if (url.pathname === '/api/admin/schedule' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập quản trị viên.' }); return; }
+    const result = await getAdminClinicSchedule(user, {
+      from: url.searchParams.get('from'),
+      to: url.searchParams.get('to'),
+      doctorId: url.searchParams.get('doctorId'),
+      specialtyId: url.searchParams.get('specialtyId'),
+      status: url.searchParams.get('status') || 'all',
+    });
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
 

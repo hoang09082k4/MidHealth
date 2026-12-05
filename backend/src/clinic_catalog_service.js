@@ -15,14 +15,16 @@ const imageExtensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp':
 
 export async function uploadClinicCatalogImage(user, payload = {}) {
   const access = await requireRoles(user, [APP_ROLES.ADMIN, APP_ROLES.DOCTOR, APP_ROLES.HEAD]); if (!access.ok) return access;
-  if (!['doctor', 'specialty', 'clinic-logo'].includes(payload.kind)) return fail('Loại ảnh không hợp lệ.');
-  if (payload.kind === 'clinic-logo' && access.data.role !== APP_ROLES.ADMIN) return fail('Chỉ admin được thay logo phòng khám.', 403);
+  if (!['doctor', 'specialty', 'clinic-logo', 'clinic-cover'].includes(payload.kind)) return fail('Loại ảnh không hợp lệ.');
+  const clinicImage = payload.kind === 'clinic-logo' || payload.kind === 'clinic-cover';
+  if (clinicImage && access.data.role !== APP_ROLES.ADMIN) return fail('Chỉ admin được thay ảnh nhận diện phòng khám.', 403);
   if ([APP_ROLES.DOCTOR, APP_ROLES.HEAD].includes(access.data.role) && payload.kind !== 'doctor') return fail('Bác sĩ chỉ được tải ảnh hồ sơ của mình.', 403);
   if (!hasSupabaseConfig) return fail('Chưa kết nối kho ảnh phòng khám.', 503);
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(payload.dataUrl || '');
   if (!match) return fail('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.');
   const bytes = Buffer.from(match[2], 'base64');
-  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) return fail('Ảnh phải nhỏ hơn 4 MB.');
+  const maxBytes = payload.kind === 'clinic-cover' ? 5 * 1024 * 1024 : MAX_IMAGE_BYTES;
+  if (!bytes.length || bytes.length > maxBytes) return fail(`Ảnh tối đa ${maxBytes / 1024 / 1024} MB.`);
   const type = match[1];
   const validSignature = type === 'image/jpeg' ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
     : type === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
@@ -34,7 +36,7 @@ export async function uploadClinicCatalogImage(user, payload = {}) {
     const created = await supabase.storage.createBucket(IMAGE_BUCKET, { public: true });
     if (created.error && Number(created.error.statusCode) !== 409) return fail('Không thể tạo kho ảnh.', 503);
   } else if (!bucket.data.public) return fail('Kho ảnh cần được cấu hình công khai để hiển thị trên website.', 503);
-  const folder = payload.kind === 'clinic-logo' ? 'clinic' : payload.kind === 'specialty' ? 'specialties' : 'doctors';
+  const folder = clinicImage ? 'clinic' : payload.kind === 'specialty' ? 'specialties' : 'doctors';
   const path = `${folder}/${crypto.randomUUID()}.${imageExtensions[type]}`;
   const uploaded = await supabase.storage.from(IMAGE_BUCKET).upload(path, bytes, { contentType: type, upsert: false });
   if (uploaded.error) return fail('Không thể tải ảnh lên. Vui lòng thử lại.', 503);
@@ -46,10 +48,16 @@ export function validateClinicCatalogPayload(payload) {
   if (payload.id && !uuid(payload.id)) return 'Mã hồ sơ không hợp lệ.';
   if (!clean(payload.name) || clean(payload.name).length > 160) return 'Tên phải có từ 1 đến 160 ký tự.';
   const textLimits = payload.kind === 'doctor'
-    ? { title: 100, workplace: 160, intro: 5000, education: 500, expertise: 500, licenseNumber: 100, contactEmail: 254, contactPhone: 20, image: 2000 }
+    ? { title: 100, workplace: 160, intro: 5000, education: 500, expertise: 500, licenseNumber: 100, licenseIssuer: 160, contactEmail: 254, contactPhone: 20, image: 2000 }
     : { image: 2000 };
   if (Object.entries(textLimits).some(([key, max]) => payload[key] !== undefined && (typeof payload[key] !== 'string' || payload[key].length > max))) return 'Thông tin danh mục vượt quá độ dài cho phép.';
   if (payload.kind === 'doctor' && !uuid(payload.specialtyId)) return 'Vui lòng chọn chuyên khoa.';
+  if (payload.kind === 'doctor') {
+    const issued = payload.licenseIssuedOn;
+    const expires = payload.licenseExpiresOn;
+    if (issued && (!validDate(issued) || issued > clinicDateTime().date)) return 'Ngày cấp giấy phép không hợp lệ.';
+    if (expires && (!validDate(expires) || (issued && expires < issued))) return 'Ngày hết hạn không được trước ngày cấp.';
+  }
   if (payload.kind === 'doctor' && payload.contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(payload.contactEmail))) return 'Email liên hệ của bác sĩ chưa hợp lệ.';
   if (payload.kind === 'doctor' && payload.contactPhone) {
     const phone = clean(payload.contactPhone);
@@ -80,7 +88,7 @@ export async function getClinicCatalogAdmin(user) {
   const access = await requireRoles(user, [APP_ROLES.ADMIN]); if (!access.ok) return access;
   if (!hasSupabaseConfig) return fail('Chưa kết nối dữ liệu phòng khám.', 503);
   const [doctors, specialties] = await Promise.all([
-    supabase.from('doctors').select('id, full_name, title, specialty_id, avatar_url, intro, years_experience, consultation_fee, workplace_text, is_active, homepage_featured, homepage_order').eq('clinic_owned', true).order('full_name'),
+    supabase.from('doctors').select('id, full_name, title, specialty_id, avatar_url, intro, years_experience, consultation_fee, workplace_text, is_active, homepage_featured, homepage_order, unavailable_from, unavailable_to, unavailable_note').eq('clinic_owned', true).order('full_name'),
     supabase.from('clinic_specialties').select('id, name, image_url, is_active, consultation_fee').eq('clinic_owned', true).order('name'),
   ]);
   if (doctors.error || specialties.error) return fail('Không thể tải danh mục phòng khám.', 503);
@@ -90,13 +98,20 @@ export async function getClinicCatalogAdmin(user) {
   return { ok: true, status: 200, data: { doctors: doctors.data.map(doctor => ({
     ...doctor, contact_email: contacts[doctor.id]?.email || '', contact_phone: contacts[doctor.id]?.phone || '', birth_date: contacts[doctor.id]?.birthDate || '', birth_date_estimated: contacts[doctor.id]?.birthDateEstimated === true,
     education: contacts[doctor.id]?.education || '', expertise: contacts[doctor.id]?.expertise || '', license_number: contacts[doctor.id]?.licenseNumber || '',
+    license_issued_on: contacts[doctor.id]?.licenseIssuedOn || '', license_issuer: contacts[doctor.id]?.licenseIssuer || '',
+    license_expires_on: contacts[doctor.id]?.licenseExpiresOn || '',
   })), specialties: specialties.data } };
 }
 
 export async function saveClinicCatalogEntry(user, payload) {
   const access = await requireRoles(user, [APP_ROLES.ADMIN]); if (!access.ok) return access;
-  const message = validateClinicCatalogPayload(payload); if (message) return fail(message);
   if (!hasSupabaseConfig) return fail('Chưa kết nối dữ liệu phòng khám.', 503);
+  const statusOnly = payload && ['doctor', 'specialty'].includes(payload.kind) && uuid(payload.id)
+    && typeof payload.isActive === 'boolean' && Object.keys(payload).every(key => ['kind', 'id', 'isActive'].includes(key));
+  if (!statusOnly) {
+    const message = validateClinicCatalogPayload(payload);
+    if (message) return fail(message);
+  }
   const isDoctor = payload.kind === 'doctor';
   const table = isDoctor ? 'doctors' : 'clinic_specialties';
   let existing = null;
@@ -111,6 +126,16 @@ export async function saveClinicCatalogEntry(user, payload) {
       .eq('clinic_owned', true).eq('specialty_id', existing.id).eq('is_active', true);
     if (error) return fail('Không thể kiểm tra bác sĩ đang thuộc chuyên khoa này.', 503);
     if (count > 0) return fail('Hãy tạm ẩn hoặc chuyển các bác sĩ đang hoạt động trước khi ẩn chuyên khoa.');
+  }
+  if (statusOnly) {
+    if (isDoctor && payload.isActive && !existing.is_active) {
+      const specialty = await supabase.from('clinic_specialties').select('id')
+        .eq('id', existing.specialty_id).eq('clinic_owned', true).eq('is_active', true).maybeSingle();
+      if (specialty.error) return fail('Không thể kiểm tra chuyên khoa của bác sĩ.', 503);
+      if (!specialty.data) return fail('Chuyên khoa chưa mở tiếp nhận.', 409);
+    }
+    const state = await supabase.from(table).update({ is_active: payload.isActive }).eq('id', existing.id).eq('clinic_owned', true).select().single();
+    return state.error ? fail('Không thể cập nhật trạng thái.', 409) : { ok: true, status: 200, data: state.data };
   }
   const row = { clinic_owned: true, is_active: payload.isActive ?? existing?.is_active ?? true };
   if (isDoctor) {
@@ -137,10 +162,15 @@ export async function saveClinicCatalogEntry(user, payload) {
     };
     const contactUpdate = await mutateClinicProfile(profile => {
       const doctorContacts = { ...(profile.doctorContacts || {}) };
+      const previousContact = doctorContacts[result.data.id] || {};
       doctorContacts[result.data.id] = {
-        ...(doctorContacts[result.data.id] || {}),
-        email: clean(payload.contactEmail).toLowerCase(), phone: clean(payload.contactPhone), birthDate: payload.birthDate, birthDateEstimated: false,
+        ...previousContact,
+        email: clean(payload.contactEmail).toLowerCase(), phone: clean(payload.contactPhone), birthDate: payload.birthDate,
+        birthDateEstimated: previousContact.birthDateEstimated === true && previousContact.birthDate === payload.birthDate,
         education: clean(payload.education), expertise: clean(payload.expertise), licenseNumber: clean(payload.licenseNumber),
+        ...(payload.licenseIssuedOn !== undefined ? { licenseIssuedOn: clean(payload.licenseIssuedOn) } : {}),
+        ...(payload.licenseIssuer !== undefined ? { licenseIssuer: clean(payload.licenseIssuer) } : {}),
+        ...(payload.licenseExpiresOn !== undefined ? { licenseExpiresOn: clean(payload.licenseExpiresOn) } : {}),
       };
       return { ...profile, doctorContacts };
     });

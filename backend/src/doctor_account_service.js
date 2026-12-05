@@ -2,6 +2,7 @@ import { APP_ROLES, requireRoles } from './authorization_service.js';
 import { deleteNewFirebaseAccount, registerWithEmail } from './firebase_auth.js';
 import { doctorLoginEmail } from './doctor_login_email.js';
 import { hasSupabaseConfig, supabase } from './supabase.js';
+import { logAdminEvent } from './admin_audit_service.js';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -48,6 +49,10 @@ export async function createDoctorAccount(adminUser, payload = {}) {
     await deleteNewFirebaseAccount(created.data.idToken).catch(() => {});
     return { ok: false, status: 409, data: { message: 'Không thể liên kết tài khoản với bác sĩ. Vui lòng kiểm tra lại.' } };
   }
+  await logAdminEvent({
+    actor: adminUser, eventType: 'doctor_account_created', entityType: 'app_user', entityId: account.id,
+    message: 'Đã tạo tài khoản và liên kết hồ sơ bác sĩ.', metadata: { role: account.role },
+  }).catch(() => console.warn('Unable to record doctor account creation.'));
   return { ok: true, status: 201, data: { ...account,
     password,
     message: 'Đã tạo tài khoản bác sĩ. Hãy chuyển thông tin đăng nhập qua kênh riêng cho bác sĩ.',

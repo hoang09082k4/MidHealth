@@ -1,133 +1,375 @@
+﻿import { useEffect, useId, useRef, useState } from 'react';
 import { catalogCacheKey } from '../../lib/catalog';
-import { useEffect, useRef, useState } from 'react';
-import { defaultClinic } from '../../lib/clinic';
+import { clinicTypes, defaultClinic } from '../../lib/clinic';
+import { AdminIcon, AdminPageHeader, AdminStatusBadge } from './admin_ui';
+import { clinicHours, clinicOpenNow, clinicScales, newHoursPeriod, openClinicDraft, validateClinicDraft, weekdays } from './clinic_settings_data';
+import './clinic_settings.css';
 
-function validWorkingTime(value = '') {
-  const text = String(value).trim();
-  if (/^(?:nghỉ|đóng cửa|24\s*\/\s*7)$/iu.test(text)) return true;
-  const ranges = text.split(/\s*[,;/]\s*/);
-  if (!ranges.length || ranges.some(range => !range)) return false;
-  const intervals = ranges.map(range => {
-    const match = range.match(/^(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})$/);
-    if (!match) return null;
-    const [, startHour, startMinute, endHour, endMinute] = match;
-    const start = Number(startHour) * 60 + Number(startMinute);
-    const end = Number(endHour) * 60 + Number(endMinute);
-    const validClock = (hour, minute, allowEndOfDay = false) => minute < 60 && (hour < 24 || (allowEndOfDay && hour === 24 && minute === 0));
-    return validClock(Number(startHour), Number(startMinute)) && validClock(Number(endHour), Number(endMinute), true) && end > start ? { start, end } : null;
-  });
-  if (intervals.some(interval => !interval)) return false;
-  intervals.sort((a, b) => a.start - b.start);
-  return intervals.every((interval, index) => index === 0 || interval.start >= intervals[index - 1].end);
+const media = {
+  logo: { label: 'Logo phòng khám', action: 'Chọn logo', max: 4, kind: 'clinic-logo', size: '512 × 512 px' },
+  cover: { label: 'Ảnh bìa', action: 'Chọn ảnh bìa', max: 5, kind: 'clinic-cover', size: '1920 × 640 px' },
+};
+const supportedImages = ['image/jpeg', 'image/png', 'image/webp'];
+const leadOptions = [[0, 'Ngay khi có lịch'], [30, '30 phút'], [60, '1 giờ'], [120, '2 giờ'], [240, '4 giờ'], [1440, '1 ngày'], [2880, '2 ngày'], [10080, '7 ngày']];
+const windowOptions = [[null, 'Theo lịch đã mở'], [0, 'Trong ngày'], [7, '7 ngày'], [14, '14 ngày'], [30, '30 ngày'], [60, '60 ngày'], [90, '90 ngày'], [180, '180 ngày']];
+const gapOptions = [[0, 'Theo khung giờ bác sĩ'], [5, '5 phút'], [10, '10 phút'], [15, '15 phút'], [20, '20 phút'], [30, '30 phút'], [60, '1 giờ'], [120, '2 giờ']];
+
+function Section({ icon, title, description, children, className = '' }) {
+  return <section className={'clinic-settings-panel ' + className}>
+    <header><AdminIcon name={icon} size={19} /><div><h3>{title}</h3>{description && <p>{description}</p>}</div></header>
+    {children}
+  </section>;
 }
 
-function validClinicHours(hours) {
-  if (!Array.isArray(hours) || hours.length > 14) return false;
-  const labels = new Set();
-  for (const item of hours) {
-    if (!item || typeof item.label !== 'string' || typeof item.time !== 'string' || !item.label.trim() || item.label.trim().length > 100 || item.time.trim().length > 100 || !validWorkingTime(item.time)) return false;
-    const label = item.label.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
-    if (labels.has(label)) return false;
-    labels.add(label);
+function ProfileImage({ src, kind }) {
+  const [failed, setFailed] = useState('');
+  const source = src || (kind === 'logo' ? defaultClinic.logo : '');
+  return source && failed !== source
+    ? <img src={source} alt={kind === 'logo' ? 'Logo phòng khám' : 'Ảnh bìa phòng khám'} onError={() => setFailed(source)} />
+    : <span className="clinic-media-placeholder">{kind === 'logo' ? <strong>MH</strong>
+      : <><AdminIcon name="image" size={25} />{source ? 'Không tải được ảnh bìa' : 'Chưa có ảnh bìa'}</>}</span>;
+}
+
+function AssetPicker({ kind, src, file, onFile, onRemove }) {
+  const input = useRef(null);
+  const { label, action, max, size } = media[kind];
+  return <div className={'clinic-media-field media-' + kind}>
+    <strong>{label}</strong>
+    <div className="clinic-media-row">
+      <div className="clinic-media-thumbnail"><ProfileImage src={src} kind={kind} /></div>
+      <div className="clinic-media-actions">
+        <input ref={input} hidden type="file" accept={supportedImages.join(',')} aria-label={action}
+          onChange={event => {
+            const file = event.target.files?.[0];
+            if (file) onFile(file);
+            event.target.value = '';
+          }} />
+        <button type="button" className="admin-button" onClick={() => input.current?.click()}>
+          <AdminIcon name="upload" size={15} />{action}
+        </button>
+        <small>{file ? file.name : 'JPG, PNG hoặc WebP · tối đa ' + max + ' MB'}</small>
+        <small>Khuyến nghị {size}</small>
+      </div>
+      {(file || (src && (kind !== 'logo' || src !== defaultClinic.logo))) &&
+        <button type="button" className="admin-button clinic-icon-button" aria-label={file ? 'Bỏ ' + label.toLowerCase() + ' vừa chọn' : 'Gỡ ' + label.toLowerCase()}
+          onClick={onRemove}><AdminIcon name="trash" size={16} /></button>}
+    </div>
+  </div>;
+}
+
+function ClinicSwitch({ label, checked, onChange, text = true }) {
+  return <label className="clinic-switch-control">
+    {text && <span>{label}</span>}
+    <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} />
+    <span className="clinic-switch-track" aria-hidden="true" />
+  </label>;
+}
+
+function Periods({ periods, day, onChange }) {
+  function update(index, patch) {
+    onChange(periods.map((period, position) => position === index ? { ...period, ...patch } : period));
   }
-  return true;
+  return <div className="clinic-time-periods">
+    {periods.map((period, index) => <div className="clinic-time-range" key={index}>
+      <AdminIcon name="clock" size={14} />
+      <input type="text" maxLength={5} aria-label={'Giờ mở ' + day + ', ca ' + (index + 1)}
+        value={period.start} placeholder="08:00" onChange={event => update(index, { start: event.target.value })} />
+      <span aria-hidden="true">–</span>
+      <input type="text" maxLength={5} aria-label={'Giờ đóng ' + day + ', ca ' + (index + 1)}
+        value={period.end} placeholder="17:00" onChange={event => update(index, { end: event.target.value })} />
+      {periods.length > 1 && <button type="button" className="clinic-remove-period" aria-label={'Bỏ ca ' + (index + 1) + ' ' + day}
+        onClick={() => onChange(periods.filter((_, position) => position !== index))}><AdminIcon name="close" size={13} /></button>}
+    </div>)}
+    {periods.length < 4 && <button type="button" className="clinic-add-period" aria-label={'Thêm ca ' + day}
+      onClick={() => onChange([...periods, { start: '', end: '' }])}><AdminIcon name="plus" size={13} />Thêm ca</button>}
+  </div>;
 }
 
-export default function ClinicSettings({ profile, request, uploadImage, onSaved }) {
-  const [form, setForm] = useState(() => ({ ...defaultClinic, ...profile,
-    hours: Array.isArray(profile?.hours) ? profile.hours.map(hour => ({ label: String(hour?.label || ''), time: String(hour?.time || '') })) : [],
-    socialLinks: Array.isArray(profile?.socialLinks) ? profile.socialLinks.map(link => ({ label: String(link?.label || ''), url: String(link?.url || '') })) : [],
-  }));
-  const [busy, setBusy] = useState(false), [message, setMessage] = useState('');
-  const [logoDataUrl, setLogoDataUrl] = useState(''), [logoFileName, setLogoFileName] = useState(''), [logoLoading, setLogoLoading] = useState(false);
-  const logoReader = useRef(null);
-  useEffect(() => () => logoReader.current?.abort(), []);
-  const change = (key, value) => setForm(current => ({ ...current, [key]: value }));
-  return <section className="admin-card clinic-settings-card"><div className="admin-section-heading"><div><h2>Thông tin phòng khám</h2><p>Thông tin này được dùng cho trang chủ, liên hệ và lịch khám mới. Để trống những nội dung chưa xác định.</p></div></div>
-    <form className="clinic-form-grid clinic-settings-form" onSubmit={async event => {
-      event.preventDefault(); if (busy || logoLoading) return; setMessage('');
-      const phone = String(form.phone || '').trim();
-      if (phone && (!/^\+?[\d\s().-]{9,20}$/.test(phone) || !/^\d{9,15}$/.test(phone.replace(/\D/g, '')))) {
-        setMessage('Số điện thoại phòng khám chưa hợp lệ.'); return;
-      }
-      if (!validClinicHours(form.hours)) {
-        setMessage('Mỗi ngày chỉ khai báo một lần; giờ mở cửa không được chồng lấn. Nhập giờ hợp lệ hoặc ghi “Nghỉ” / “24/7”.'); return;
-      }
-      if (form.socialLinks.some(link => !link.label?.trim() || !/^https:\/\//i.test(link.url || ''))) {
-        setMessage('Mỗi liên kết mạng xã hội cần có tên và địa chỉ HTTPS hợp lệ.'); return;
-      }
-      setBusy(true);
-      try {
-        const uploadedImage = logoDataUrl ? await uploadImage({ kind: 'clinic-logo', dataUrl: logoDataUrl }) : null;
-        if (logoDataUrl && !uploadedImage?.url) throw new Error('Kho ảnh không trả về đường dẫn logo hợp lệ.');
-        const logo = uploadedImage?.url || form.logo;
-        const payload = { ...form, logo };
-        const result = await request(payload);
-        setForm(current => ({ ...current, ...(result?.data || {}), logo }));
-        setLogoDataUrl(''); setLogoFileName('');
-        const logoInput = document.getElementById('clinic-logo-upload'); if (logoInput) logoInput.value = '';
-        window.dispatchEvent(new CustomEvent('midhealth:clinic-updated', { detail: result?.data || payload }));
-        try { sessionStorage.removeItem(catalogCacheKey); } catch {}
-        setMessage('Đã lưu thông tin phòng khám.');
-        try { await onSaved(); }
-        catch (error) { setMessage(`Đã lưu thông tin nhưng chưa tải lại được dữ liệu: ${error.message}`); }
-      } catch (error) { setMessage(error.message); } finally { setBusy(false); }
-      }}>
-      <fieldset disabled={busy || logoLoading} className="admin-form-fieldset">
-      {[['name', 'Tên phòng khám'], ['address', 'Địa chỉ'], ['phone', 'Điện thoại'], ['email', 'Email']].map(([key, label]) => <label key={key}>{label}<input required={key === 'name'} maxLength={key === 'name' ? 160 : key === 'email' ? 254 : 500} type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'} inputMode={key === 'phone' ? 'tel' : undefined} value={form[key] || ''} onChange={event => change(key, event.target.value)} /></label>)}
-      <div className="clinic-logo-field">
-        <label htmlFor="clinic-logo-upload">Logo phòng khám</label>
-        <div className="clinic-logo-picker">
-          {logoDataUrl || (form.logo && form.logo !== defaultClinic.logo)
-            ? <img src={logoDataUrl || form.logo} alt="Xem trước logo phòng khám" onError={event => { event.currentTarget.src = defaultClinic.logo; }} />
-            : <span className="clinic-logo-default-preview"><span className="logo-word logo-word-blue">Mid</span><span className="logo-word logo-word-green">Health</span></span>}
-          <div className="clinic-logo-picker-content">
-            <strong>{logoFileName || (form.logo !== defaultClinic.logo ? 'Logo đang sử dụng' : 'Logo MidHealth mặc định')}</strong>
-            <span>Ảnh sẽ xuất hiện tại phần nhận diện thương hiệu trên website.</span>
-            <input id="clinic-logo-upload" className="clinic-logo-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || logoLoading} onChange={event => {
-              const file = event.target.files?.[0];
-              if (!file) return;
-              logoReader.current?.abort();
-              if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setMessage('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.'); event.target.value = ''; return; }
-              if (file.size > 4 * 1024 * 1024) { setMessage('Ảnh logo phải nhỏ hơn 4 MB.'); event.target.value = ''; return; }
-              setLogoDataUrl(''); setLogoFileName(''); setLogoLoading(true); setMessage('');
-              const reader = new FileReader(); logoReader.current = reader;
-              reader.onload = () => { if (logoReader.current !== reader) return; logoReader.current = null; setLogoDataUrl(String(reader.result || '')); setLogoFileName(file.name); setLogoLoading(false); };
-              reader.onerror = () => { if (logoReader.current !== reader) return; logoReader.current = null; setLogoLoading(false); setMessage('Không thể đọc tệp logo.'); };
-              reader.onabort = () => { if (logoReader.current === reader) { logoReader.current = null; setLogoLoading(false); } };
-              reader.readAsDataURL(file);
-            }} />
-            <label className="clinic-logo-file-button" htmlFor="clinic-logo-upload">{logoLoading ? 'Đang đọc ảnh…' : 'Chọn ảnh logo'}</label>
+function HoursEditor({ week, onChange }) {
+  return <div className="clinic-week-list">
+    {weekdays.map((day, index) => <div className="clinic-day-row" key={day}>
+      <strong>{day}</strong>
+      <ClinicSwitch text={false} label={'Mở cửa ' + day} checked={Boolean(week[index]?.open)}
+        onChange={open => onChange(index, { open, periods: week[index]?.periods || [newHoursPeriod()] })} />
+      {week[index]?.open ? <Periods periods={week[index].periods} day={day}
+        onChange={periods => onChange(index, { open: true, periods })} /> : <span className="clinic-day-off">{week[index] ? 'Đóng cửa' : 'Chưa khai báo'}</span>}
+    </div>)}
+  </div>;
+}
+
+function EditableRows({ rows, onChange, title, columns, limit, emptyRow }) {
+  return <details className="clinic-other-fields">
+    <summary>{title} <span>{rows.length || ''}</span></summary>
+    <div>
+      {rows.map((row, index) => <div className="clinic-editable-row" key={index}>
+        {columns.map(({ key, label, type = 'text', placeholder, maxLength }) => <label key={key}>{label}
+          <input type={type} maxLength={maxLength} placeholder={placeholder} value={row[key]}
+            onChange={event => onChange(rows.map((item, position) => position === index ? { ...item, [key]: event.target.value } : item))} />
+        </label>)}
+        <button className="admin-button clinic-icon-button" type="button" aria-label={'Xóa dòng ' + (index + 1)}
+          onClick={() => onChange(rows.filter((_, position) => position !== index))}><AdminIcon name="trash" size={15} /></button>
+      </div>)}
+      <button type="button" className="admin-button" disabled={rows.length >= limit} onClick={() => onChange([...rows, emptyRow])}>
+        <AdminIcon name="plus" size={14} />Thêm dòng
+      </button>
+    </div>
+  </details>;
+}
+
+function SelectNumber({ label, value, options, onChange, unit, title }) {
+  const values = options.some(([number]) => number === value) ? options : [...options, [value, String(value) + ' ' + unit]];
+  return <label title={title}>{label}<select value={value ?? ''} onChange={event => onChange(event.target.value === '' ? null : Number(event.target.value))}>
+    {values.map(([number, label]) => <option value={number ?? ''} key={label}>{label}</option>)}
+  </select></label>;
+}
+
+function ClinicPreview({ form, hours, week, images }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const open = clinicOpenNow(week, now);
+  const contact = [['pin', form.address], ['phone', form.phone], ['mail', form.email], ['globe', form.website]].filter(([, value]) => value?.trim());
+  return <aside className="clinic-settings-panel clinic-settings-preview" aria-label="Xem trước hồ sơ phòng khám">
+    <header><AdminIcon name="eye" size={20} /><div><h3>Xem trước</h3><p>Thông tin hiển thị cho người bệnh.</p></div></header>
+    <div className="clinic-preview-body">
+      <div className="clinic-preview-cover"><ProfileImage src={images.cover} kind="cover" /></div>
+      <div className="clinic-preview-logo"><ProfileImage src={images.logo} kind="logo" /></div>
+      <div className="clinic-preview-content">
+        <h4>{form.name.trim() || 'Tên phòng khám'}</h4>
+        {form.type && clinicTypes[form.type] && <AdminStatusBadge tone="success" label={clinicTypes[form.type]} />}
+        {(form.shortDescription || form.intro) && <p className="clinic-preview-intro">{form.shortDescription || form.intro}</p>}
+        {contact.length > 0 && <ul className="clinic-preview-contact">{contact.map(([icon, value]) => <li key={icon}>
+          <AdminIcon name={icon} size={16} />{value}
+        </li>)}</ul>}
+        <div className="clinic-preview-hours">
+          <div><h5><AdminIcon name="clock" size={16} />Giờ hoạt động</h5>
+            {open !== null && <AdminStatusBadge status={open ? 'active' : 'disabled'} label={open ? 'Đang mở cửa' : 'Đang đóng cửa'} />}
           </div>
+          {hours.length ? <dl>{hours.map((hour, index) => <div key={hour.label + index}><dt>{hour.label}</dt><dd>{hour.time}</dd></div>)}</dl>
+            : <p>Chưa khai báo giờ hoạt động.</p>}
         </div>
-        <small>JPG, PNG hoặc WebP · tối đa 4 MB. Ảnh sẽ được tải lên khi lưu biểu mẫu.</small>
-        {logoDataUrl && <button className="clinic-logo-reset" type="button" disabled={busy || logoLoading} onClick={() => { setLogoDataUrl(''); setLogoFileName(''); const input = document.getElementById('clinic-logo-upload'); if (input) input.value = ''; }}>Bỏ ảnh vừa chọn</button>}
-        {!logoDataUrl && form.logo !== defaultClinic.logo && <button className="clinic-logo-reset" type="button" disabled={busy || logoLoading} onClick={() => change('logo', defaultClinic.logo)}>Khôi phục logo MidHealth</button>}
-      </div>
-      <label>Giới thiệu<textarea maxLength={5000} rows="4" value={form.intro || ''} onChange={event => change('intro', event.target.value)} /></label>
-      <div className="clinic-deposit-setting">
-        <label htmlFor="clinic-deposit-percent">Tỷ lệ tiền cọc (%)</label>
-        <input id="clinic-deposit-percent" type="number" required min="1" max="100" step="1" value={form.depositPercent ?? 30} onChange={event => change('depositPercent', event.target.value === '' ? '' : Number(event.target.value))} />
-        <div className="clinic-deposit-presets" role="group" aria-label="Mức tỷ lệ cọc gợi ý">
-          {[10, 20, 30, 50, 100].map(percent => <button key={percent} type="button" aria-pressed={Number(form.depositPercent) === percent} onClick={() => change('depositPercent', percent)}>{percent}%</button>)}
+        <div className={'clinic-preview-booking' + (form.onlineBooking.enabled ? '' : ' is-paused')}>
+          <AdminIcon name="calendar" size={18} />{form.onlineBooking.enabled ? 'Đặt lịch khám' : 'Tạm dừng đặt lịch trực tuyến'}
         </div>
-        <small className="clinic-settings-help">Mặc định 30%. Chọn mức gợi ý hoặc nhập tỷ lệ từ 1% đến 100%. Tỷ lệ mới áp dụng cho lịch được tạo sau khi lưu; lịch đã tạo giữ nguyên khoản cọc ban đầu.</small>
-        <small className="clinic-settings-help">Ví dụ phí khám 250.000 ₫: tiền cọc hiện tại là {Number.isInteger(Number(form.depositPercent)) && Number(form.depositPercent) >= 1 && Number(form.depositPercent) <= 100 ? `${Math.ceil(250000 * Number(form.depositPercent) / 100).toLocaleString('vi-VN')} ₫` : '—'}.</small>
       </div>
-      <fieldset className="clinic-form-wide">
-        <legend>Giờ mở cửa phòng khám</legend>
-        {form.hours.map((hour, index) => <div className="clinic-hours-row" key={index}><input required maxLength={100} aria-label="Ngày mở cửa" placeholder="Thứ 2 - Thứ 6" value={hour.label || ''} onChange={event => change('hours', form.hours.map((item, i) => i === index ? { ...item, label: event.target.value } : item))} /><input required maxLength={100} aria-label="Khung giờ mở cửa" placeholder="07:30 - 12:00, 13:30 - 17:00" value={hour.time || ''} onChange={event => change('hours', form.hours.map((item, i) => i === index ? { ...item, time: event.target.value } : item))} /><button type="button" onClick={() => change('hours', form.hours.filter((_, i) => i !== index))}>Xóa</button></div>)}
-        <button type="button" disabled={form.hours.length >= 14} onClick={() => change('hours', [...form.hours, { label: '', time: '' }])}>Thêm giờ mở cửa</button>
-        <p className="clinic-settings-help">Đây là giờ mở cửa chung hiển thị trên website. Lịch hẹn và khung giờ của từng bác sĩ được quản lý riêng tại mục Lịch làm việc.</p>
-      </fieldset>
-      <fieldset className="clinic-form-wide">
-        <legend>Liên kết mạng xã hội</legend>
-        {form.socialLinks.map((link, index) => <div className="clinic-hours-row" key={index}><input required maxLength={100} aria-label="Tên kênh" placeholder="Tên kênh" value={link.label || ''} onChange={event => change('socialLinks', form.socialLinks.map((item, i) => i === index ? { ...item, label: event.target.value } : item))} /><input required type="url" pattern="https://.+" maxLength={500} aria-label="Đường dẫn HTTPS" placeholder="https://example.com" value={link.url || ''} onChange={event => change('socialLinks', form.socialLinks.map((item, i) => i === index ? { ...item, url: event.target.value } : item))} /><button type="button" onClick={() => change('socialLinks', form.socialLinks.filter((_, i) => i !== index))}>Xóa</button></div>)}
-        <button type="button" disabled={form.socialLinks.length >= 8} onClick={() => change('socialLinks', [...form.socialLinks, { label: '', url: '' }])}>Thêm liên kết</button>
-        <p className="clinic-settings-help">Các kênh này được hiển thị ở chân trang website. Chỉ nhập đường dẫn HTTPS chính thức của phòng khám.</p>
-      </fieldset>
-      </fieldset>
-      <button className="clinic-primary" disabled={busy || logoLoading}>{logoLoading ? 'Đang đọc logo...' : busy ? 'Đang lưu...' : 'Lưu thông tin'}</button>
-    </form>{message && <p role="status">{message}</p>}
+    </div>
+  </aside>;
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function ClinicSettings({ profile, request, uploadImage, onSaved, onCancel }) {
+  const formId = useId();
+  const [base, setBase] = useState(() => openClinicDraft(profile));
+  const [draft, setDraft] = useState(base);
+  const [files, setFiles] = useState({});
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const staged = useRef({});
+  const { form, week, extraHours } = draft;
+  const hoursChanged = JSON.stringify([week, extraHours]) !== JSON.stringify([base.week, base.extraHours]);
+  const hours = hoursChanged ? clinicHours(week, extraHours) : form.hours;
+  const changed = JSON.stringify(draft) !== JSON.stringify(base) || Object.keys(files).length > 0;
+  const images = { logo: files.logo?.preview || form.logo, cover: files.cover?.preview || form.cover };
+
+  useEffect(() => {
+    if (!changed && !pending.current) {
+      const next = openClinicDraft(profile);
+      setBase(next);
+      setDraft(next);
+    }
+  }, [profile]);
+  useEffect(() => () => { Object.values(staged.current).forEach(asset => URL.revokeObjectURL(asset.preview)); }, []);
+
+  function edit(change) {
+    setStatus(null);
+    setDraft(change);
+  }
+  const updateForm = (key, value) => edit(current => ({ ...current, form: { ...current.form, [key]: value } }));
+  const updatePolicy = (key, value) => edit(current => ({
+    ...current, form: { ...current.form, onlineBooking: { ...current.form.onlineBooking, [key]: value } },
+  }));
+  const updateDay = (index, day) => edit(current => ({ ...current, week: current.week.map((item, position) => index === position ? day : item) }));
+
+  function stageImage(kind, asset) {
+    if (staged.current[kind]?.preview && staged.current[kind].preview !== asset?.preview) URL.revokeObjectURL(staged.current[kind].preview);
+    const next = { ...staged.current };
+    if (asset) next[kind] = asset;
+    else delete next[kind];
+    staged.current = next;
+    setFiles(next);
+  }
+
+  function selectFile(kind, file) {
+    if (!supportedImages.includes(file.type)) { setStatus({ error: true, text: 'Chọn ảnh JPG, PNG hoặc WebP.' }); return; }
+    if (!file.size || file.size > media[kind].max * 1024 * 1024) {
+      setStatus({ error: true, text: `${media[kind].label} phải có dung lượng tối đa ${media[kind].max} MB.` }); return;
+    }
+    setStatus(null);
+    stageImage(kind, { file, preview: URL.createObjectURL(file) });
+  }
+
+  function clearStaged() {
+    for (const kind of Object.keys(staged.current)) stageImage(kind, null);
+  }
+
+  function reset() {
+    clearStaged();
+    setDraft(base);
+    setStatus(null);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (pending.current || !changed) return;
+    const validation = validateClinicDraft(draft, hours);
+    if (validation) { setStatus({ error: true, text: validation }); return; }
+    pending.current = true;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const payload = { ...form, hours };
+      for (const kind of Object.keys(media)) {
+        const asset = staged.current[kind];
+        if (!asset) continue;
+        let url = asset.uploaded;
+        if (!url) {
+          const uploaded = await uploadImage({ kind: media[kind].kind, dataUrl: await readAsDataUrl(asset.file) });
+          if (!uploaded?.url) throw new Error('Kho ảnh chưa trả về đường dẫn hợp lệ.');
+          url = uploaded.url;
+          stageImage(kind, { ...asset, uploaded: url });
+        }
+        payload[kind] = url;
+      }
+      const result = await request(payload);
+      const saved = result?.data || result || payload;
+      const next = openClinicDraft(saved);
+      setBase(next);
+      setDraft(next);
+      clearStaged();
+      try { sessionStorage.removeItem(catalogCacheKey); } catch {}
+      window.dispatchEvent(new CustomEvent('midhealth:clinic-updated', { detail: saved }));
+      window.dispatchEvent(new Event('midhealth:catalog-updated'));
+      setStatus({ text: 'Đã lưu thông tin phòng khám.' });
+      if (onSaved && await Promise.resolve().then(onSaved).catch(() => false) === false) {
+        setStatus({ text: 'Đã lưu thông tin. Chưa tải lại được dữ liệu quản trị.' });
+      }
+    } catch (error) {
+      setStatus({ error: true, text: error.message || 'Không thể lưu thông tin phòng khám.' });
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <section className="clinic-settings-workspace" aria-labelledby="clinic-settings-title">
+    <AdminPageHeader className="clinic-settings-heading" titleId="clinic-settings-title"
+      title={<><span><AdminIcon name="settings" size={24} /></span>Thông tin phòng khám</>}
+      description="Cập nhật hồ sơ công khai, giờ hoạt động và cấu hình đặt lịch của phòng khám." />
+    <div className="clinic-settings-layout">
+      <form id={formId} onSubmit={save} aria-busy={busy} onInvalidCapture={event => {
+        const details = event.target.closest('details');
+        if (details) details.open = true;
+      }}>
+        <fieldset className="clinic-settings-fields" disabled={busy}>
+          <Section icon="info" title="Thông tin chung">
+            <div className="clinic-general-fields">
+              <div>
+                <label><span>Tên phòng khám <span aria-hidden="true" className="clinic-required">*</span></span><input required maxLength={160} value={form.name} onChange={event => updateForm('name', event.target.value)} /></label>
+                <label>Mô tả ngắn<textarea maxLength={200} rows={3} value={form.shortDescription} placeholder="Giới thiệu ngắn về phòng khám"
+                  onChange={event => updateForm('shortDescription', event.target.value)} /><small className="clinic-character-count">{form.shortDescription.length} / 200</small></label>
+                <div className="clinic-inline-fields">
+                  <label>Loại hình<select aria-label="Loại hình" value={form.type} onChange={event => updateForm('type', event.target.value)}>
+                    <option value="">Chọn loại hình</option>{Object.entries(clinicTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select></label>
+                  <label>Quy mô<select aria-label="Quy mô" value={form.scale} onChange={event => updateForm('scale', event.target.value)}>
+                    <option value="">Chọn quy mô</option>{Object.entries(clinicScales).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select></label>
+                </div>
+                <details className="clinic-other-fields">
+                  <summary>Giới thiệu chi tiết</summary>
+                  <label>Nội dung giới thiệu<textarea rows={4} maxLength={5000} value={form.intro} onChange={event => updateForm('intro', event.target.value)} /></label>
+                </details>
+              </div>
+              <div className="clinic-media-fields">{Object.keys(media).map(kind => <AssetPicker key={kind}
+                kind={kind} src={images[kind]} file={files[kind]?.file} onFile={file => selectFile(kind, file)} onRemove={() => {
+                  if (files[kind]) stageImage(kind, null);
+                  else updateForm(kind, kind === 'logo' ? defaultClinic.logo : '');
+                }} />)}</div>
+            </div>
+          </Section>
+          <div className="clinic-contact-hours">
+            <Section icon="phone" title="Thông tin liên hệ">
+              <div className="clinic-contact-fields">
+                {[['phone', 'Số điện thoại', 'tel', 'phone', 20], ['email', 'Email', 'email', 'mail', 254], ['website', 'Website', 'url', 'globe', 500]]
+                  .map(([key, label, type, icon, max]) => <label key={key}><span>{label}</span><span className="clinic-contact-input">
+                    <AdminIcon name={icon} size={15} /><input type={type} maxLength={max} value={form[key]} onChange={event => updateForm(key, event.target.value)} />
+                  </span></label>)}
+                <label><span>Địa chỉ</span><span className="clinic-contact-input">
+                  <AdminIcon name="pin" size={15} /><textarea maxLength={500} rows={2} value={form.address} onChange={event => updateForm('address', event.target.value)} />
+                </span></label>
+              </div>
+              <EditableRows title="Liên kết mạng xã hội" rows={form.socialLinks} limit={8} emptyRow={{ label: '', url: '' }}
+                onChange={links => updateForm('socialLinks', links)} columns={[
+                  { key: 'label', label: 'Tên kênh', maxLength: 100 }, { key: 'url', label: 'Đường dẫn HTTPS', type: 'url', maxLength: 500 },
+                ]} />
+            </Section>
+            <Section icon="clock" title="Giờ hoạt động" description="Giờ mở cửa công khai theo giờ Việt Nam.">
+              <HoursEditor week={week} onChange={updateDay} />
+              <EditableRows title="Giờ hoạt động bổ sung" rows={extraHours} limit={14} emptyRow={{ label: '', time: '' }}
+                onChange={rows => edit(current => ({ ...current, extraHours: rows }))} columns={[
+                  { key: 'label', label: 'Ngày hoặc dịp', maxLength: 100 }, { key: 'time', label: 'Khung giờ', maxLength: 100, placeholder: '08:00 – 12:00 hoặc Nghỉ' },
+                ]} />
+            </Section>
+          </div>
+          <Section icon="calendar" title="Cấu hình đặt lịch" description="Áp dụng cho lịch người bệnh tự đặt hoặc tự đổi trên website.">
+            <div className="clinic-booking-fields">
+              <div className="clinic-booking-switch">
+                <ClinicSwitch label="Cho phép đặt lịch trực tuyến" checked={form.onlineBooking.enabled} onChange={value => updatePolicy('enabled', value)} />
+                <small>{form.onlineBooking.enabled ? 'Người bệnh có thể đặt lịch trên website.' : 'Người bệnh cần liên hệ phòng khám.'}</small>
+              </div>
+              <SelectNumber label="Đặt trước tối thiểu" value={form.onlineBooking.minLeadMinutes} options={leadOptions} unit="phút"
+                onChange={value => updatePolicy('minLeadMinutes', value)} />
+              <SelectNumber label="Đặt trước tối đa" value={form.onlineBooking.maxAdvanceDays} options={windowOptions} unit="ngày"
+                onChange={value => updatePolicy('maxAdvanceDays', value)} />
+              <SelectNumber label="Giãn cách khung giờ" value={form.onlineBooking.gapMinutes} options={gapOptions} unit="phút"
+                title="Khoảng cách tối thiểu giữa giờ bắt đầu của hai khung đặt lịch khác nhau của cùng bác sĩ."
+                onChange={value => updatePolicy('gapMinutes', value)} />
+              <label>Giới hạn lịch/ngày<input type="number" min={1} max={10000} step={1} placeholder="Không giới hạn" value={form.onlineBooking.dailyLimit ?? ''}
+                onChange={event => updatePolicy('dailyLimit', event.target.value === '' ? null : Number(event.target.value))} /></label>
+            </div>
+            <details className="clinic-other-fields">
+              <summary>Tỷ lệ tiền cọc <span>{form.depositPercent}%</span></summary>
+              <div className="clinic-deposit-inline">
+                <label>Tỷ lệ tiền cọc (%)<input type="number" required min={1} max={100} step={1} value={form.depositPercent ?? ''}
+                  onChange={event => updateForm('depositPercent', event.target.value === '' ? '' : Number(event.target.value))} /></label>
+                <small>Tỷ lệ mới áp dụng cho những lịch khám được tạo sau khi lưu.</small>
+              </div>
+            </details>
+          </Section>
+        </fieldset>
+      </form>
+      <ClinicPreview form={form} hours={hours} week={week} images={images} />
+    </div>
+    <footer className="clinic-settings-actions">
+      {status && <p className={status.error ? 'has-error' : 'has-success'} role={status.error ? 'alert' : 'status'}>{status.text}</p>}
+      <div>
+        <button className="admin-button" type="button" disabled={busy} onClick={onCancel || reset}>Hủy</button>
+        <button className="admin-button" type="button" disabled={!changed || busy} onClick={reset}><AdminIcon name="refresh" size={16} />Đặt lại</button>
+        <button className="admin-button admin-button-primary" form={formId} type="submit" disabled={!changed || busy}>
+          <AdminIcon name="save" size={16} />{busy ? 'Đang lưu…' : 'Lưu thay đổi'}
+        </button>
+      </div>
+    </footer>
   </section>;
 }

@@ -1,6 +1,7 @@
 import { APP_ROLES, requireRoles } from './authorization_service.js';
 import { deleteNewFirebaseAccount, registerWithEmail } from './firebase_auth.js';
 import { supabase } from './supabase.js';
+import { logAdminEvent } from './admin_audit_service.js';
 
 export async function createStaffAccount(adminUser, payload = {}) {
   const access = await requireRoles(adminUser, APP_ROLES.ADMIN);
@@ -24,5 +25,9 @@ export async function createStaffAccount(adminUser, payload = {}) {
     await deleteNewFirebaseAccount(created.data.idToken).catch(() => {});
     return { ok: false, status: 409, data: { message: 'Không thể tạo tài khoản nhân viên.' } };
   }
+  await logAdminEvent({
+    actor: adminUser, eventType: 'staff_account_created', entityType: 'app_user', entityId: data.id,
+    message: 'Đã tạo tài khoản nhân viên phòng khám.', metadata: { role: data.role },
+  }).catch(() => console.warn('Unable to record staff account creation.'));
   return { ok: true, status: 201, data: { ...data, password } };
 }
