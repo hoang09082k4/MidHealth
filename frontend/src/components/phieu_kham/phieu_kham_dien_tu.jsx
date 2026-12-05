@@ -7,9 +7,11 @@ import {
   kiem_tra_bhyt,
   kiem_tra_ngay_sinh,
 } from '../../lib/patient_profile';
-import { cancelAppointment, createPayPalOrder, listAppointments, listPatientProfiles, listDoctorSlots, rescheduleAppointment, savePatientProfile } from '../../lib/appointments';
+import { cancelAppointment, createPayPalOrder, listAppointments, listPatientProfiles, listDoctorSlots, rescheduleAppointment, respondAppointmentCoordination, savePatientProfile } from '../../lib/appointments';
 import { buildNotifications, markNotificationsRead } from '../../lib/notifications';
 import { useReferenceData } from '../../lib/reference_data';
+import TrangDangTai from '../dung_chung/trang_dang_tai';
+import { MidHealthIcon } from '../dung_chung/midhealth_icon';
 
 function tao_ten_benh_nhan(user) {
   if (!user) return '';
@@ -212,6 +214,7 @@ function tao_dong_phieu_kham(appointment) {
     bookingRows: [
       { label: 'Mã phiếu khám điện tử', value: appointment.appointmentCode },
       { label: 'STT', value: appointment.number },
+      { label: 'Loại lịch', value: appointment.followUpFromAppointmentId ? 'Tái khám theo dặn dò của bác sĩ' : 'Lịch khám' },
       { label: 'Dịch vụ', value: appointment.serviceName },
       { label: 'Nơi khám', value: appointment.hospitalName },
       { label: 'Điện thoại phòng khám', value: appointment.clinicPhone },
@@ -270,7 +273,7 @@ function OChonHoSo({ label, name, value, placeholder, children, onChange }) {
   );
 }
 
-function PhieuKhamChiTiet({ appointment, compact = false }) {
+function PhieuKhamChiTiet({ appointment, compact = false, onRespondCoordination, coordinationBusy = false }) {
   const doctorName = appointment.doctorShortName || appointment.doctorName;
   const { bookingRows, patientRows } = tao_dong_phieu_kham(appointment);
 
@@ -278,7 +281,7 @@ function PhieuKhamChiTiet({ appointment, compact = false }) {
     <article className={compact ? 'ticket-detail-card compact' : 'ticket-detail-card'}>
       <div className="ticket-detail-head">
         <div>
-          <p className={['Đã hủy', 'Không đến khám'].includes(appointment.status) ? 'danger-text' : 'green-text'}>{appointment.status || 'Đã đặt lịch'}</p>
+          <p className={['Đã hủy', 'Không đến khám'].includes(appointment.status) ? 'ticket-status danger' : 'ticket-status'} data-status={appointment.rawStatus}>{appointment.status || 'Đã đặt lịch'}</p>
           <h3>{doctorName}</h3>
           <span>{appointment.address}</span>
         </div>
@@ -287,9 +290,22 @@ function PhieuKhamChiTiet({ appointment, compact = false }) {
       <section>
         <h4>Thông tin đặt khám</h4>
         <HienThiDongPhieu rows={bookingRows} />
-        {appointment.status === 'Đã đặt lịch' && <p>Sau khi check-in, bác sĩ trưởng của chuyên khoa đã đặt sẽ tiếp nhận và đánh giá ban đầu. Nếu cần, bác sĩ sẽ chuyển hồ sơ đến chuyên khoa phù hợp; bác sĩ trưởng xem kết quả để kết luận và kê đơn.</p>}
+        {appointment.status === 'Đã đặt lịch' && appointment.followUpFromAppointmentId && <p>Lịch này đã được liên kết với lần khám trước. Sau check-in, bác sĩ sẽ xem lại hồ sơ và kết quả cũ để theo dõi diễn biến bệnh.</p>}
+        {appointment.status === 'Đã đặt lịch' && !appointment.followUpFromAppointmentId && <p>Sau khi check-in, bác sĩ trưởng của chuyên khoa đã đặt sẽ tiếp nhận và đánh giá ban đầu. Nếu cần, bác sĩ sẽ chuyển hồ sơ đến chuyên khoa phù hợp; bác sĩ trưởng xem kết quả để kết luận và kê đơn.</p>}
         {appointment.status === 'Đã đặt lịch' && <p>Vui lòng đến trước giờ hẹn khoảng 15 phút. Nếu dự kiến trễ, hãy liên hệ phòng khám; sau 15 phút kể từ giờ hẹn cộng thời gian bác sĩ trễ đã thông báo, phòng khám có thể ghi nhận không đến nếu bạn chưa check-in.</p>}
       </section>
+
+      {appointment.coordinationProposal?.status === 'pending' && appointment.coordinationProposal.target_slot && <section className="appointment-coordination-proposal">
+        <div><span className="doctor-eyebrow">ĐỀ XUẤT TỪ TRƯỞNG KHOA</span><h4>{appointment.coordinationProposal.encounter_id ? 'Đề xuất đổi lịch chuyển khoa' : 'Đề xuất đổi lịch khám'}</h4></div>
+        <p>{appointment.coordinationProposal.reason}</p>
+        <dl><div><dt>Bác sĩ</dt><dd>{appointment.coordinationProposal.target_slot.doctor_name}</dd></div>
+          <div><dt>Ngày khám</dt><dd>{appointment.coordinationProposal.target_slot.slot_date?.split('-').reverse().join('/')}</dd></div>
+          <div><dt>Thời gian</dt><dd>{String(appointment.coordinationProposal.target_slot.start_time || '').slice(0, 5)} – {String(appointment.coordinationProposal.target_slot.end_time || '').slice(0, 5)}</dd></div></dl>
+        <p className="appointment-coordination-note">{appointment.coordinationProposal.encounter_id
+          ? 'Chỉ lượt chuyển khoa được cập nhật sau khi bạn xác nhận. Phiếu khám chính và nội dung hồ sơ lâm sàng được giữ nguyên.'
+          : 'Lịch chỉ được chuyển khi bạn xác nhận. Mã phiếu và thông tin thanh toán hiện tại được giữ nguyên.'}</p>
+        {onRespondCoordination && <div className="appointment-coordination-actions"><button type="button" className="clinic-secondary" disabled={coordinationBusy} onClick={() => onRespondCoordination(appointment, appointment.coordinationProposal, 'declined')}>Không đồng ý</button><button type="button" className="clinic-primary" disabled={coordinationBusy} onClick={() => onRespondCoordination(appointment, appointment.coordinationProposal, 'accepted')}>{coordinationBusy ? 'Đang xử lý…' : appointment.coordinationProposal.encounter_id ? 'Đồng ý điều phối' : 'Đồng ý đổi lịch'}</button></div>}
+      </section>}
 
       <section>
         <h4>Thông tin bệnh nhân</h4>
@@ -316,8 +332,8 @@ function PhieuKhamChiTiet({ appointment, compact = false }) {
           ['Hướng dẫn tái khám', appointment.visitResult.followUpInstructions],
           ['Tái khám và lưu ý', appointment.visitResult.followUp],
         ].filter(([, value]) => value)} /> : appointment.specialtyResults?.length
-          ? <div className="empty-result"><span>▤</span><small>Đã có kết quả chuyên khoa bên dưới. Kết luận chung sẽ hiển thị sau khi bác sĩ hoàn tất hồ sơ.</small></div>
-          : <div className="empty-result"><span>▤</span><small>Chưa có kết quả khám. Phiếu này chỉ xác nhận lịch hẹn.</small></div>}
+          ? <div className="empty-result"><span aria-hidden="true"><MidHealthIcon name="file" size={20} /></span><small>Đã có kết quả chuyên khoa bên dưới. Kết luận chung sẽ hiển thị sau khi bác sĩ hoàn tất hồ sơ.</small></div>
+          : <div className="empty-result"><span aria-hidden="true"><MidHealthIcon name="file" size={20} /></span><small>Chưa có kết quả khám. Phiếu này chỉ xác nhận lịch hẹn.</small></div>}
       </section>
       {appointment.specialtyResults?.length > 0 && <section className="patient-specialty-results">
         <h4>Kết quả khám chuyên khoa</h4>
@@ -347,7 +363,11 @@ function PhieuKhamChiTiet({ appointment, compact = false }) {
       </section>}
       {appointment.visitResult && <section><h4>Đơn thuốc</h4>{appointment.prescription?.length
         ? <ul>{appointment.prescription.map((item, index) => <li key={`${item.medicineName}-${index}`}><strong>{item.medicineName}</strong>{item.activeIngredient ? ` · Hoạt chất: ${item.activeIngredient}` : ''}{item.strength ? ` · Hàm lượng: ${item.strength}` : ''}{item.dosageForm ? ` · Dạng: ${item.dosageForm}` : ''}: {item.dosage}, {item.frequency}, {item.duration}{item.route ? `, đường dùng: ${item.route}` : ''}; số lượng {item.quantity}{item.referenceCode ? ` · Mã/SĐK: ${item.referenceCode}` : ''}.</li>)}</ul>
-        : <p>Bác sĩ không kê thuốc trong lần khám này.</p>}</section>}
+        : appointment.prescriptionStatus === 'not_indicated'
+          ? <p>Bác sĩ đã xác nhận không kê thuốc trong lần khám này.{appointment.prescriptionDecisionNote ? ` Lý do: ${appointment.prescriptionDecisionNote}` : ''}</p>
+          : appointment.prescriptionStatus === 'prescribed'
+            ? <p className="danger-text">Hồ sơ ghi nhận có đơn thuốc nhưng nội dung đơn chưa tải được. Vui lòng liên hệ phòng khám để xác minh trước khi dùng thuốc.</p>
+            : <p>Bác sĩ chưa ghi nhận đơn thuốc hoặc xác nhận không kê thuốc cho lượt khám này. Vui lòng liên hệ phòng khám nếu bạn cần hướng dẫn về thuốc.</p>}</section>}
     </article>
   );
 }
@@ -379,7 +399,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
   const [profileError, setProfileError] = useState('');
   const [profileFieldErrors, setProfileFieldErrors] = useState({});
   const [passwordDraft, setPasswordDraft] = useState({ currentPassword: '', newPassword: '' });
-  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordFeedback, setPasswordFeedback] = useState(null);
   const [isPasswordSaving, setIsPasswordSaving] = useState(false);
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
   const [cancelConfirmAppointment, setCancelConfirmAppointment] = useState(null);
@@ -390,6 +410,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
   const [rescheduleError, setRescheduleError] = useState('');
   const [rescheduleLoading, setRescheduleLoading] = useState(false);
   const [isRescheduling, setIsRescheduling] = useState(false);
+  const [coordinationBusyId, setCoordinationBusyId] = useState('');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isProfileSaving, setIsProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
@@ -504,7 +525,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
   useEffect(() => {
     let isMounted = true;
     setAppointmentError('');
-    setAppointmentsLoading(true);
+    setAppointmentsLoading(Boolean(user));
     if (!user) return () => {
       isMounted = false;
     };
@@ -596,7 +617,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
       const now = new Date();
       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map(part => [part.type, part.value]));
       const fromDate = `${parts.year}-${parts.month}-${parts.day}`;
-      const slots = await listDoctorSlots(activeAppointment.doctorId, { fromDate, days: 14 });
+      const slots = await listDoctorSlots(activeAppointment.doctorId, { fromDate, days: 14, appointmentId: activeAppointment.id, user });
       const available = (slots || []).filter(slot => slot.status !== 'full' && slot.id !== activeAppointment.appointmentSlotId);
       setRescheduleSlots(available);
       if (!available.length) setRescheduleError('Bác sĩ chưa có khung giờ trống khác trong 14 ngày tới. Vui lòng liên hệ phòng khám.');
@@ -612,6 +633,17 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
       setIsRescheduleOpen(false); setRescheduleSlots([]); setRescheduleSlotId(''); setAppointmentReload(value => value + 1);
     } catch (error) { setRescheduleError(error.message || 'Không đổi được lịch. Vui lòng tải lại lịch trống.'); }
     finally { setIsRescheduling(false); }
+  };
+
+  const respondToCoordinationProposal = async (targetAppointment, proposal, decision) => {
+    if (!user || !targetAppointment?.id || !proposal?.id || coordinationBusyId) return;
+    setCoordinationBusyId(targetAppointment.id); setAppointmentError('');
+    try {
+      await respondAppointmentCoordination(user, targetAppointment.id, proposal.id, decision);
+      setAppointmentReload(value => value + 1);
+    } catch (error) {
+      setAppointmentError(error.message || 'Không thể phản hồi đề xuất đổi lịch. Vui lòng thử lại.');
+    } finally { setCoordinationBusyId(''); }
   };
 
   const startPayment = async () => {
@@ -756,32 +788,32 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
   const updatePasswordDraft = (event) => {
     const { name, value } = event.target;
     setPasswordDraft((current) => ({ ...current, [name]: value }));
-    setPasswordMessage('');
+    setPasswordFeedback(null);
   };
 
   const submitPasswordChange = async (event) => {
     event.preventDefault();
     if (!user?.email) {
-      setPasswordMessage('Tài khoản này không hỗ trợ đổi mật khẩu bằng email/mật khẩu.');
+      setPasswordFeedback({ message: 'Tài khoản này không hỗ trợ đổi mật khẩu bằng email/mật khẩu.' });
       return;
     }
     if (!passwordDraft.currentPassword || passwordDraft.newPassword.length < 6) {
-      setPasswordMessage('Vui lòng nhập mật khẩu hiện tại và mật khẩu mới từ 6 ký tự.');
+      setPasswordFeedback({ message: 'Vui lòng nhập mật khẩu hiện tại và mật khẩu mới từ 6 ký tự.' });
       return;
     }
 
     setIsPasswordSaving(true);
-    setPasswordMessage('');
+    setPasswordFeedback(null);
     try {
       const credential = EmailAuthProvider.credential(user.email, passwordDraft.currentPassword);
       await reauthenticateWithCredential(user, credential);
       await updatePassword(user, passwordDraft.newPassword);
       setPasswordDraft({ currentPassword: '', newPassword: '' });
-      setPasswordMessage('Đã thay đổi mật khẩu.');
+      setPasswordFeedback({ success: true, message: 'Đã thay đổi mật khẩu.' });
     } catch (error) {
-      setPasswordMessage(error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential'
+      setPasswordFeedback({ message: error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential'
         ? 'Mật khẩu hiện tại chưa đúng.'
-        : 'Không thể đổi mật khẩu. Vui lòng thử lại.');
+        : 'Không thể đổi mật khẩu. Vui lòng thử lại.' });
     } finally {
       setIsPasswordSaving(false);
     }
@@ -823,24 +855,24 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
   };
 
   const menu = [
-    ['lich_kham', 'Lịch khám'],
-    ['lich_su_thanh_toan', 'Lịch sử thanh toán'],
-    ['ho_so', 'Hồ sơ khám điện tử'],
-    ['thong_bao', 'Thông báo', unreadNotificationCount],
-    ['tai_khoan', 'Tài khoản'],
+    ['lich_kham', 'Lịch khám', 'calendar'],
+    ['lich_su_thanh_toan', 'Lịch sử thanh toán', 'coins'],
+    ['ho_so', 'Hồ sơ khám điện tử', 'clipboard'],
+    ['thong_bao', 'Thông báo', 'bell', unreadNotificationCount],
+    ['tai_khoan', 'Tài khoản', 'user'],
   ];
 
   return (
     <>
-      <section className="account-page">
-        <aside className="account-sidebar">
-          {menu.map(([key, label, count]) => (
-            <button className={activeTab === key ? 'active' : ''} key={key} type="button" onClick={() => changeTab(key)}>
-              <span>{label}</span>
+      <section className={activeTab === 'ho_so' ? 'account-page account-profile-page' : 'account-page'}>
+        <aside className="account-sidebar" aria-label="Điều hướng tài khoản bệnh nhân">
+          {menu.map(([key, label, icon, count]) => (
+            <button className={activeTab === key ? 'active' : ''} key={key} type="button" aria-current={activeTab === key ? 'page' : undefined} onClick={() => changeTab(key)}>
+              <span className="patient-sidebar-label"><MidHealthIcon name={icon} />{label}</span>
               {count ? <b className="account-sidebar-badge">{count > 9 ? '9+' : count}</b> : null}
             </button>
           ))}
-          <button type="button" onClick={handleLogout}>Đăng xuất</button>
+          <button type="button" onClick={handleLogout}><span className="patient-sidebar-label"><MidHealthIcon name="logout" />Đăng xuất</span></button>
         </aside>
 
         <div className="account-content">
@@ -851,7 +883,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
             <div className="account-title-row">
               <h2>Lịch khám</h2>
               <button type="button" disabled={appointmentsLoading} onClick={() => setAppointmentReload(current => current + 1)}>{appointmentsLoading ? 'Đang tải...' : 'Làm mới'}</button>
-              <button type="button" onClick={() => { setFilterDraft(filters); setIsFilterOpen((current) => !current); }}>Lọc</button>
+              <button type="button" aria-expanded={isFilterOpen} onClick={() => { setFilterDraft(filters); setIsFilterOpen((current) => !current); }}>Lọc</button>
             </div>
             {isFilterOpen && (
               <div className="appointment-filter-panel">
@@ -881,28 +913,29 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
             )}
             <div className="schedule-layout">
               <div>
-                <input className="account-search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Mã giao dịch, tên dịch vụ, tên bệnh nhân,..." />
-                {appointmentsLoading && <p role="status">Đang tải lịch khám...</p>}
+                <input className="account-search" aria-label="Tìm lịch khám" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Mã giao dịch, tên dịch vụ, tên bệnh nhân,..." />
+                {appointmentsLoading && <TrangDangTai compact title="Đang tải lịch khám" />}
                 {visibleAppointments.length > 0 ? visibleAppointments.map((item) => {
                   const itemKey = item.id || item.appointmentCode || item.ticket;
                   const selectedKey = activeAppointment?.id || activeAppointment?.appointmentCode || activeAppointment?.ticket;
                   return (
-                    <button className={itemKey === selectedKey ? 'appointment-list-item active' : 'appointment-list-item'} key={itemKey} type="button" onClick={() => setSelectedAppointment(item)}>
+                    <button className={itemKey === selectedKey ? 'appointment-list-item active' : 'appointment-list-item'} data-status={item.rawStatus} key={itemKey} type="button" onClick={() => setSelectedAppointment(item)}>
                       <span>
                         <strong>{item.doctorShortName || item.doctorName || item.hospitalName}</strong>
                         <small>{item.time} - {item.dateDisplay}</small>
                         <small>{item.patientName || patientName}</small>
+                        {item.followUpFromAppointmentId && <small className="appointment-followup-indicator">Tái khám liên kết hồ sơ</small>}
                         <em className={item.status === 'Đã hủy' ? 'danger-badge' : item.status === 'Đã khám' ? 'done-badge' : ''}>{item.status}</em>
                       </span>
                       <b>STT<br />{item.number || '--'}</b>
                     </button>
                   );
                 }) : (
-                  !appointmentsLoading && !appointmentError && <div className="empty-payment"><span>▤</span><p>Không có lịch khám phù hợp</p></div>
+                  !appointmentsLoading && !appointmentError && <div className="empty-payment"><span aria-hidden="true"><MidHealthIcon name="calendar" size={24} /></span><p>Không có lịch khám phù hợp</p></div>
                 )}
               </div>
               <div>
-                {activeAppointment && <PhieuKhamChiTiet appointment={activeAppointment} compact />}
+                {activeAppointment && <PhieuKhamChiTiet appointment={activeAppointment} compact onRespondCoordination={respondToCoordinationProposal} coordinationBusy={coordinationBusyId === activeAppointment.id} />}
                 {activeAppointment && <p>Chi phí khám: <strong>{Number(activeAppointment.finalAmount || 0).toLocaleString('vi-VN')} ₫</strong> · Cọc: <strong>{Number(activeAppointment.depositAmount || 0).toLocaleString('vi-VN')} ₫</strong> · {({ paid: 'Đã thanh toán cọc', unpaid: 'Chưa thanh toán cọc', pending: 'Đang đối soát PayPal', failed: 'Chưa hoàn tất', refunded: 'Đã hoàn tiền' })[activeAppointment.paymentStatus] || 'Chưa có thông tin thanh toán'}</p>}
                 {canPayAppointment && <div className="clinic-actions"><button className="clinic-primary" type="button" disabled={Boolean(paymentProvider)} onClick={startPayment}>{paymentProvider ? 'Đang mở PayPal…' : 'Thanh toán PayPal'}</button></div>}
                 {paymentError && <p className="appointment-load-error" role="alert">{paymentError}</p>}
@@ -921,7 +954,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
           <>
             <div className="account-title-row">
               <h2>Lịch sử thanh toán</h2>
-              <button type="button" onClick={() => { setPaymentFilterDraft(paymentFilters); setIsPaymentFilterOpen((current) => !current); }}>Lọc</button>
+              <button type="button" aria-expanded={isPaymentFilterOpen} onClick={() => { setPaymentFilterDraft(paymentFilters); setIsPaymentFilterOpen((current) => !current); }}>Lọc</button>
             </div>
             {isPaymentFilterOpen && (
               <div className="appointment-filter-panel">
@@ -950,11 +983,12 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
             )}
             <input
               className="account-search"
+              aria-label="Tìm thanh toán"
               value={paymentSearchTerm}
               placeholder="Mã giao dịch, tên dịch vụ, tên bệnh nhân, số điện thoại ..."
               onChange={(event) => setPaymentSearchTerm(event.target.value)}
             />
-            {visiblePayments.length > 0 ? visiblePayments.map((item) => (
+            {appointmentsLoading && !appointments.length ? <TrangDangTai compact title="Đang tải lịch sử thanh toán" /> : visiblePayments.length > 0 ? visiblePayments.map((item) => (
               <button className="appointment-list-item" key={item.paymentCode} type="button" onClick={() => setSelectedAppointment(item)}>
                 <span>
                   <strong>{item.serviceName || item.doctorName || item.hospitalName || 'Dịch vụ khám'}</strong>
@@ -965,7 +999,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
                 <b>{item.paymentAmount != null ? `${Number(item.paymentAmount).toLocaleString('vi-VN')}đ` : '--'}</b>
               </button>
             )) : (
-              <div className="empty-payment"><span>▤</span><p>Chưa có thông tin thanh toán</p></div>
+              <div className="empty-payment"><span aria-hidden="true"><MidHealthIcon name="coins" size={24} /></span><p>Chưa có thông tin thanh toán</p></div>
             )}
           </>
         )}
@@ -976,7 +1010,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
               <h2>Thông báo</h2>
               {notifications.length > 0 ? <button type="button" onClick={markAllNotificationsRead}>Đánh dấu đã đọc</button> : null}
             </div>
-            {notifications.length > 0 ? (
+            {appointmentsLoading && !appointments.length ? <TrangDangTai compact title="Đang tải thông báo" /> : notifications.length > 0 ? (
               <div className="notification-account-layout">
                 <div className="notification-account-list">
                   {notifications.map((notification) => (
@@ -1021,21 +1055,22 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
                 ) : null}
               </div>
             ) : (
-              <div className="empty-payment"><span>▤</span><p>Chưa có thông báo mới</p></div>
+              <div className="empty-payment"><span aria-hidden="true"><MidHealthIcon name="bell" size={24} /></span><p>Chưa có thông báo mới</p></div>
             )}
           </>
         )}
 
         {activeTab === 'ho_so' && (
           <>
-            <h2>Hồ sơ khám điện tử</h2>
+            <div className="account-title-row"><h2>Hồ sơ khám điện tử</h2></div>
             {profileMessage ? <p className="profile-save-message" role="status">{profileMessage}</p> : null}
-            <div className={(isEditingProfile || isAddingProfile) ? 'profile-account-layout editing' : 'profile-account-layout'}>
-              <div>
+            <div className="profile-account-layout">
+              <div className="profile-list-panel">
                 <input
                   className="account-search"
+                  aria-label="Tìm hồ sơ bệnh nhân"
                   value={profileSearchTerm}
-                  placeholder="Tìm nhanh hồ sơ khám điện tử"
+                  placeholder="Tìm hồ sơ bệnh nhân"
                   onChange={(event) => setProfileSearchTerm(event.target.value)}
                 />
                 {visibleProfiles.map((item) => (
@@ -1043,21 +1078,27 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
                     className={item.id === selectedProfileId ? 'profile-mini-card active' : 'profile-mini-card'}
                     key={item.id}
                     type="button"
+                    aria-pressed={item.id === selectedProfileId}
                     onClick={() => {
                       setSelectedProfileId(item.id);
                       setIsEditingProfile(false);
                       setIsAddingProfile(false);
                     }}
                   >
-                    <div className="patient-avatar">{lay_ten_tat(item.fullName)}</div>
-                    <span>
-                      {item.relationship === 'Tôi' && <em>Tôi</em>}
-                      <strong>{item.fullName || 'Hồ sơ khám điện tử mới'}</strong>
+                    <span className="patient-avatar" aria-hidden="true">{lay_ten_tat(item.fullName)}</span>
+                    <span className="profile-mini-copy">
+                      <span className="profile-mini-name">
+                        {item.relationship === 'Tôi' && <em>Tôi</em>}
+                        <strong>{item.fullName || 'Hồ sơ khám điện tử mới'}</strong>
+                      </span>
                       <small>{item.birthDate}</small>
                     </span>
                   </button>
                 ))}
-                <button className="add-profile-button" type="button" onClick={openAddProfile}>Thêm hồ sơ khám điện tử</button>
+                <button className="add-profile-button" type="button" onClick={openAddProfile}>
+                  <MidHealthIcon name="plus" size={16} />
+                  Thêm hồ sơ khám điện tử
+                </button>
               </div>
 
               {(isEditingProfile || isAddingProfile) ? (
@@ -1129,8 +1170,8 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
               ) : (
                 <div className="profile-detail-card">
                   <div className="profile-detail-head">
-                    <div className="patient-avatar">{lay_ten_tat(patientName)}</div>
-                    <span><strong>{patientName.toUpperCase()}</strong><small>Mã BN: {activeAppointment?.patientCode || appointment?.patientCode}</small></span>
+                    <span className="patient-avatar" aria-hidden="true">{lay_ten_tat(patientName)}</span>
+                    <span><strong>{patientName}</strong><small>Mã BN: {activeAppointment?.patientCode || appointment?.patientCode || '—'}</small></span>
                   </div>
                   <p className="profile-warning">Hoàn thiện thông tin để đặt khám và quản lý hồ sơ khám điện tử được tốt hơn.</p>
                   <HangThongTin label="Họ và tên" value={patientName} />
@@ -1156,7 +1197,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
 
         {activeTab === 'tai_khoan' && (
           <>
-            <h2>Tài khoản</h2>
+            <div className="account-title-row"><h2>Tài khoản</h2></div>
             <div className="account-settings-grid">
               <div className="profile-detail-card">
                 <h3>Thông tin tài khoản</h3>
@@ -1176,6 +1217,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
                   <input
                     name="currentPassword"
                     type="password"
+                    autoComplete="current-password"
                     value={passwordDraft.currentPassword}
                     placeholder="Mật khẩu hiện tại của bạn"
                     onChange={updatePasswordDraft}
@@ -1186,12 +1228,13 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
                   <input
                     name="newPassword"
                     type="password"
+                    autoComplete="new-password"
                     value={passwordDraft.newPassword}
                     placeholder="Nhập mật khẩu mới"
                     onChange={updatePasswordDraft}
                   />
                 </label>
-                {passwordMessage && <p className="profile-form-error">{passwordMessage}</p>}
+                {passwordFeedback && <p className={passwordFeedback.success ? 'profile-save-message' : 'profile-form-error'} role={passwordFeedback.success ? 'status' : 'alert'}>{passwordFeedback.message}</p>}
                 <button type="submit" disabled={isPasswordSaving}>
                   {isPasswordSaving ? 'Đang đổi...' : 'Thay đổi'}
                 </button>
@@ -1246,7 +1289,7 @@ function TrangPhieuKhamDienTu({ appointment, user, initialTab = 'lich_kham', onT
           <header><span>Đổi lịch hẹn</span><h2 id="reschedule-appointment-title">Chọn giờ khám mới</h2></header>
           <section>
             <p>Chọn một khung giờ còn trống với cùng bác sĩ. Lịch cũ chỉ được thay sau khi hệ thống xác nhận giữ được khung giờ mới.</p>
-            {rescheduleLoading && <p role="status">Đang tải lịch trống…</p>}
+            {rescheduleLoading && <TrangDangTai compact title="Đang tải lịch trống" />}
             {!rescheduleLoading && rescheduleSlots.length > 0 && <label className="reschedule-slot-field">Khung giờ mới<select value={rescheduleSlotId} onChange={event => setRescheduleSlotId(event.target.value)}><option value="">Chọn ngày và giờ</option>{rescheduleSlots.map(slot => <option value={slot.id} key={slot.id}>{slot.date.split('-').reverse().join('/')} · {slot.label}</option>)}</select></label>}
             {rescheduleError && <p className="appointment-load-error" role="alert">{rescheduleError}</p>}
           </section>

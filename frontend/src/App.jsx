@@ -8,8 +8,10 @@ import { ReferenceDataProvider } from './lib/reference_data';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import OfflinePage from './components/error/OfflinePage';
 import NotFoundPage from './components/error/NotFoundPage';
+import TrangDangTai from './components/dung_chung/trang_dang_tai';
 import MucBaoMatFooter from './components/trang_chu/bao_mat_footer';
 import ThanhDieuHuong from './components/dung_chung/thanh_dieu_huong';
+import { MidHealthIcon } from './components/dung_chung/midhealth_icon';
 
 const DangNhapDangKy = lazy(() => import('./components/xac_thuc/dang_nhap_dang_ky'));
 const TrangDatLichBacSi = lazy(() => import('./components/dat_lich_kham/dat_lich_bac_si'));
@@ -20,6 +22,20 @@ const AdminDashboard = lazy(() => import('./components/admin/admin_dashboard'));
 const DoctorWorkspace = lazy(() => import('./components/doctor/doctor_workspace'));
 const StaffWorkspace = lazy(() => import('./components/staff/staff_workspace'));
 const TrangPhieuKhamDienTu = lazy(() => import('./components/phieu_kham/phieu_kham_dien_tu'));
+
+const ROLE_RESTRICTED_PAGES = {
+  admin: ['admin'],
+  doctor: ['doctor', 'head'],
+  staff: ['staff'],
+  'patient-account': ['patient'],
+};
+const ROLE_DESTINATIONS = {
+  admin: '/admin',
+  doctor: '/danh-cho-bac-si',
+  head: '/danh-cho-bac-si',
+  staff: '/nhan-vien',
+  patient: '/tai-khoan/lich-kham',
+};
 const TrangChu = lazy(() => import('./components/trang_chu/trang_chu'));
 const TrangThongTin = lazy(() => import('./components/trang_chu/trang_thong_tin'));
 const PUBLIC_INFO_SLUGS = new Set([
@@ -139,9 +155,15 @@ function findBookingItem(items, slug) {
   return (items || []).find((item) => bookingItemKeys(item).includes(normalizedSlug)) || null;
 }
 
-function PageLoading() {
-  return <div className="page-loading" role="status">Đang tải...</div>;
-}
+const routeLoadingTitles = {
+  admin: 'Đang mở trang quản trị',
+  doctor: 'Đang mở khu vực bác sĩ',
+  staff: 'Đang mở khu vực lễ tân',
+  'patient-account': 'Đang mở tài khoản bệnh nhân',
+  booking: 'Đang mở trang đặt khám',
+  'booking-overview': 'Đang tải danh mục đặt khám',
+  'booking-search': 'Đang tải kết quả tìm kiếm',
+};
 
 function paymentResultFromParams(params) {
   const legacyProvider = params.has('paypalStatus') ? 'paypal' : '';
@@ -212,12 +234,22 @@ function routeFromLocation() {
       : Object.entries(BOOKING_SCREEN_PATHS).find(([, pathPart]) => pathPart === normalizedScreenPath)?.[0] || 'detail';
 
     if (kind) {
+      const slug = decodeURIComponent(bookingMatch[2]);
+      const savedBookingState = window.history.state?.midHealthBooking;
+      const followUpState = savedBookingState?.kind === kind && savedBookingState?.slug === slug
+        ? {
+          followUpFromAppointmentId: savedBookingState.followUpFromAppointmentId || null,
+          followUpDate: savedBookingState.followUpDate || null,
+          followUpPatientProfileId: savedBookingState.followUpPatientProfileId || null,
+        }
+        : {};
       return {
         page: 'booking',
         booking: {
           kind,
-          slug: decodeURIComponent(bookingMatch[2]),
+          slug,
           screen,
+          ...followUpState,
         },
       };
     }
@@ -274,8 +306,8 @@ function PaymentResultPage({ result, onViewAppointments, onHome }) {
 
   return (
     <section className="payment-result-page">
-      <article className={`payment-result-card ${isSuccess ? 'success' : isCancelled ? 'cancelled' : 'failed'}`}>
-        <div className="payment-result-mark">{isSuccess ? '✓' : '!'}</div>
+      <article className={`payment-result-card ${isSuccess ? 'success' : isCancelled ? 'cancelled' : 'failed'}`} data-status={status}>
+        <div className="payment-result-mark"><MidHealthIcon name={isSuccess ? 'check' : isCancelled || needsReview || isPending ? 'info' : 'close'} size={26} /></div>
         <h1>{title}</h1>
         <p>{message}</p>
         <div className="payment-result-actions">
@@ -293,6 +325,7 @@ function App() {
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [selectedSpecialty, setSelectedSpecialty] = useState(null);
   const [user, setUser] = useState(null);
+  const [accountRole, setAccountRole] = useState(null);
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [catalog, setCatalog] = useState(fallbackCatalog);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -310,6 +343,10 @@ function App() {
   const isOnline = useOnlineStatus();
 
   const isAdminPage = ['admin', 'doctor', 'staff'].includes(appRoute.page);
+  const isBookingRoute = ['booking', 'booking-overview', 'booking-search'].includes(appRoute.page);
+  const loadingLabel = appRoute.page === 'admin' ? 'Không gian quản trị' : undefined;
+  const restrictedRoles = ROLE_RESTRICTED_PAGES[appRoute.page];
+  const accountRoleMismatch = Boolean(user && accountRole && restrictedRoles && !restrictedRoles.includes(accountRole));
 
   useEffect(() => {
     window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
@@ -336,11 +373,11 @@ function App() {
     let active = true;
     const unsubscribe = onAuthStateChanged(firebaseAuth, async (currentUser) => {
       if (!currentUser) {
-        if (active) { setUser(null); setIsAuthReady(true); }
+        if (active) { setUser(null); setAccountRole(null); setIsAuthReady(true); }
         return;
       }
       if (window.location.pathname === '/dang-ky') {
-        if (active) { setUser(null); setIsAuthReady(true); }
+        if (active) { setUser(null); setAccountRole(null); setIsAuthReady(true); }
         return;
       }
       try {
@@ -348,6 +385,7 @@ function App() {
         const headers = { Authorization: `Bearer ${token}` };
         const accountResponse = await fetch(`${apiBaseUrl}/api/auth/me?portal=account&optional=1`, { headers });
         const account = await accountResponse.json();
+        if (active) setAccountRole(account.data?.role || null);
         if (account.data?.role === 'patient') {
           const profileResponse = await fetch(`${apiBaseUrl}/api/auth/me?portal=patient&optional=1`, { headers });
           const profile = await profileResponse.json();
@@ -364,6 +402,7 @@ function App() {
           }
         }
       } catch {
+        if (active) setAccountRole(null);
         // A temporary API failure should not invalidate the Firebase session.
       }
       if (active) { setUser(currentUser); setIsAuthReady(true); }
@@ -376,9 +415,19 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!user || !accountRole) return;
+    const allowedRoles = ROLE_RESTRICTED_PAGES[appRoute.page];
+    if (!allowedRoles || allowedRoles.includes(accountRole)) return;
+    const destination = ROLE_DESTINATIONS[accountRole] || '/';
+    if (window.location.pathname !== destination) window.history.replaceState({}, '', destination);
+    setIsAuthPage(false);
+    setAppRoute(routeFromLocation());
+  }, [accountRole, appRoute.page, user]);
+
+  useEffect(() => {
     let isMounted = true;
 
-    fetchCatalog({ force: catalogRetry > 0 })
+    fetchCatalog({ force: catalogRetry > 0 || isBookingRoute })
       .then((data) => {
         if (isMounted) { setCatalog(data); setCatalogError(''); }
       })
@@ -388,7 +437,7 @@ function App() {
     return () => {
       isMounted = false;
     };
-  }, [catalogRetry]);
+  }, [catalogRetry, isBookingRoute]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -422,15 +471,18 @@ function App() {
     setSelectedSpecialty(kind === 'specialty' ? findBookingItem(catalog.specialties, slug) : null);
   }, [appRoute, catalog]);
 
-  const pushUrl = (url) => {
+  const pushUrl = (url, state) => {
     if (window.location.pathname + window.location.search !== url) {
-      window.history.pushState({}, '', url);
+      window.history.pushState(state || {}, '', url);
+    } else if (state) {
+      window.history.replaceState(state, '', url);
     }
   };
 
   const handleSignOut = async () => {
     await signOut(firebaseAuth);
     setUser(null);
+    setAccountRole(null);
   };
 
   const openAuth = (mode = 'signin') => {
@@ -522,9 +574,10 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const showDoctorBooking = (doctor, initialReason = '', followUpFromAppointmentId = null) => {
-    pushUrl(bookingRouteToUrl('doctor', doctor));
-    setAppRoute({ page: 'booking', booking: { kind: 'doctor', slug: decodeURIComponent(bookingSlug(doctor)), screen: 'detail', initialReason, followUpFromAppointmentId } });
+  const showDoctorBooking = (doctor, initialReason = '', followUpFromAppointmentId = null, followUpDate = null, followUpPatientProfileId = null) => {
+    const slug = decodeURIComponent(bookingSlug(doctor));
+    pushUrl(bookingRouteToUrl('doctor', doctor), { midHealthBooking: { kind: 'doctor', slug, followUpFromAppointmentId, followUpDate, followUpPatientProfileId } });
+    setAppRoute({ page: 'booking', booking: { kind: 'doctor', slug, screen: 'detail', initialReason, followUpFromAppointmentId, followUpDate, followUpPatientProfileId } });
     setIsAuthPage(false);
     setSelectedDoctor(doctor);
 
@@ -543,8 +596,15 @@ function App() {
   };
 
   const updateBookingScreen = (kind, item, screen) => {
-    const route = { page: 'booking', booking: { kind, slug: decodeURIComponent(bookingSlug(item)), screen } };
-    pushUrl(bookingRouteToUrl(kind, item, screen));
+    const slug = decodeURIComponent(bookingSlug(item));
+    const booking = { ...appRoute.booking, kind, slug, screen };
+    const route = { page: 'booking', booking };
+    pushUrl(bookingRouteToUrl(kind, item, screen), { midHealthBooking: {
+      kind, slug,
+      followUpFromAppointmentId: booking.followUpFromAppointmentId || null,
+      followUpDate: booking.followUpDate || null,
+      followUpPatientProfileId: booking.followUpPatientProfileId || null,
+    } });
     setAppRoute(route);
   };
 
@@ -555,11 +615,12 @@ function App() {
   return (
     <ClinicContext.Provider value={catalog.clinic}>
     <ReferenceDataProvider>
-    <div className={`site-shell${isAdminPage ? ' admin-site-shell' : ''}`} id="home"
+    <div className={`site-shell ${isAdminPage ? 'admin-site-shell' : 'patient-site-shell'}`} id="home"
       onInvalidCapture={localizedValidationMessage} onInputCapture={clearLocalizedValidation} onChangeCapture={clearLocalizedValidation}>
       {!isAdminPage ? (
         <ThanhDieuHuong
           user={isAuthPage ? null : user}
+          isHome={appRoute.page === 'home'}
           onHome={showHome}
           onPublicInfo={showPublicInfo}
           onBook={showBookingOverview}
@@ -570,14 +631,18 @@ function App() {
       ) : null}
 
       <main>
-        {(catalog.notice || catalogError) && !isAdminPage && !(['booking', 'booking-overview', 'booking-search'].includes(appRoute.page) && catalogError) && <div className="catalog-notice" role="status"><span>{catalog.notice || catalogError}</span><button disabled={catalogLoading} onClick={() => { setCatalogLoading(true); setCatalogRetry(value => value + 1); }}>{catalogLoading ? 'Đang tải...' : 'Thử kết nối lại'}</button></div>}
-        <Suspense fallback={<PageLoading />}>
-        {['booking', 'booking-overview', 'booking-search'].includes(appRoute.page) && catalogLoading ? <PageLoading /> : ['booking', 'booking-overview', 'booking-search'].includes(appRoute.page) && catalogError ? <section className="clinic-empty" role="alert"><h1>Chưa tải được dữ liệu phòng khám</h1><p>{catalogError}</p><button className="clinic-primary" onClick={() => { setCatalogLoading(true); setCatalogRetry(value => value + 1); }}>Thử lại</button></section> : isAuthPage ? (
+        {!isAdminPage && !isBookingRoute && catalogError && <div className="catalog-notice" role="status"><span>{catalog.notice || catalogError}</span><button type="button" disabled={catalogLoading} onClick={() => { setCatalogLoading(true); setCatalogRetry(value => value + 1); }}>{catalogLoading ? 'Đang tải...' : 'Thử kết nối lại'}</button></div>}
+        <Suspense fallback={<TrangDangTai title={routeLoadingTitles[appRoute.page]} label={loadingLabel} message={loadingLabel ? 'MidHealth đang chuẩn bị không gian làm việc của bạn.' : undefined} />}>
+        {isBookingRoute && catalogLoading ? <TrangDangTai title="Đang tải dữ liệu phòng khám" />
+          : isBookingRoute && catalogError ? <section className="clinic-empty" role="alert"><h1>Chưa tải được dữ liệu phòng khám</h1><p>{catalogError}</p><button className="clinic-primary" type="button" onClick={() => { setCatalogLoading(true); setCatalogRetry(value => value + 1); }}>Thử lại</button></section>
+          : accountRoleMismatch ? <TrangDangTai title="Đang chuyển đến khu vực của bạn" label={loadingLabel} />
+          : isAuthPage ? (
           <DangNhapDangKy
             initialMode={authMode}
             onBack={showHome}
             onAuthSuccess={(authUser, role) => {
               setUser(authUser);
+              setAccountRole(role || null);
               if (role === 'admin') { showAdmin(); return; }
               if (role === 'doctor' || role === 'head') { showDoctor(); return; }
               if (role === 'staff') { showStaff(); return; }
@@ -609,6 +674,8 @@ function App() {
             initialScreen={appRoute.booking?.kind === 'doctor' ? appRoute.booking.screen : 'detail'}
             initialReason={appRoute.booking?.initialReason || ''}
             followUpFromAppointmentId={appRoute.booking?.followUpFromAppointmentId || null}
+            followUpDate={appRoute.booking?.followUpDate || null}
+            followUpPatientProfileId={appRoute.booking?.followUpPatientProfileId || null}
             user={user}
             onBackHome={showHome}
             onScreenChange={(screen) => updateBookingScreen('doctor', selectedDoctor, screen)}
@@ -640,7 +707,7 @@ function App() {
             user={user}
           />
         ) : appRoute.page === 'patient-account' ? (
-          !isAuthReady ? <PageLoading /> : user ? (
+          !isAuthReady ? <TrangDangTai title="Đang xác minh phiên đăng nhập" /> : user ? (
             <TrangPhieuKhamDienTu
               appointment={null}
               user={user}
@@ -654,6 +721,7 @@ function App() {
               onBack={showHome}
               onAuthSuccess={(authUser, role) => {
                 setUser(authUser);
+                setAccountRole(role || null);
                 if (role === 'admin') { showAdmin(); return; }
                 if (role === 'doctor' || role === 'head') { showDoctor(); return; }
                 if (role === 'staff') { showStaff(); return; }
@@ -664,9 +732,9 @@ function App() {
         ) : appRoute.page === 'admin' ? (
           <AdminDashboard onBackHome={showHome} />
         ) : appRoute.page === 'doctor' ? (
-          !isAuthReady ? <PageLoading /> : user ? <DoctorWorkspace user={user} onLogout={signOutToAuth} /> : <DangNhapDangKy initialMode="signin" onBack={showHome} onAuthSuccess={(authUser, role) => { setUser(authUser); if (role === 'doctor' || role === 'head') showDoctor(); else if (role === 'admin') showAdmin(); else if (role === 'staff') showStaff(); else showHome(); }} />
+          !isAuthReady ? <TrangDangTai title="Đang xác minh phiên đăng nhập" /> : user ? <DoctorWorkspace user={user} onLogout={signOutToAuth} /> : <DangNhapDangKy initialMode="signin" onBack={showHome} onAuthSuccess={(authUser, role) => { setUser(authUser); setAccountRole(role || null); if (role === 'doctor' || role === 'head') showDoctor(); else if (role === 'admin') showAdmin(); else if (role === 'staff') showStaff(); else showHome(); }} />
         ) : appRoute.page === 'staff' ? (
-          !isAuthReady ? <PageLoading /> : user ? <StaffWorkspace user={user} onLogout={signOutToAuth} /> : <DangNhapDangKy initialMode="signin" onBack={showHome} onAuthSuccess={(authUser, role) => { setUser(authUser); if (role === 'staff') showStaff(); else if (role === 'admin') showAdmin(); else if (role === 'doctor' || role === 'head') showDoctor(); else showHome(); }} />
+          !isAuthReady ? <TrangDangTai title="Đang xác minh phiên đăng nhập" /> : user ? <StaffWorkspace user={user} onLogout={signOutToAuth} /> : <DangNhapDangKy initialMode="signin" onBack={showHome} onAuthSuccess={(authUser, role) => { setUser(authUser); setAccountRole(role || null); if (role === 'staff') showStaff(); else if (role === 'admin') showAdmin(); else if (role === 'doctor' || role === 'head') showDoctor(); else showHome(); }} />
         ) : appRoute.page === 'public-info' ? (
           <TrangThongTin
             slug={appRoute.infoSlug}

@@ -35,6 +35,7 @@ import {
   processAppointmentEmailOutbox,
   saveMedicalProfile,
   reschedulePatientAppointment,
+  respondAppointmentRescheduleProposal,
 } from './appointment_service.js';
 import { getCatalog } from './catalog_service.js';
 import { getReferenceData } from './reference_service.js';
@@ -901,9 +902,17 @@ async function routeRequest(request, response) {
 
   if (request.method === 'GET' && url.pathname.startsWith('/api/doctors/') && url.pathname.endsWith('/slots')) {
     const doctorId = decodeURIComponent(url.pathname.replace('/api/doctors/', '').replace('/slots', '')).trim();
+    const internal = url.searchParams.get('scope') === 'admin';
+    const appointmentId = url.searchParams.get('appointmentId');
+    const user = internal || appointmentId ? await getUserFromRequest(request) : null;
+    if (internal) {
+      const access = await requireRoles(user, APP_ROLES.ADMIN);
+      if (!access.ok) { sendJson(response, access.status, access.data); return; }
+    }
     const result = await listDoctorSlots(doctorId, {
       fromDate: url.searchParams.get('from'),
       days: url.searchParams.get('days'),
+      internal, appointmentId, user,
     });
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
@@ -1120,6 +1129,20 @@ async function routeRequest(request, response) {
     catch { sendJson(response, 400, { message: 'Yêu cầu đổi lịch không hợp lệ.' }); return; }
     const appointmentId = decodeURIComponent(url.pathname.replace('/api/appointments/', '').replace('/reschedule', '')).trim();
     const result = await reschedulePatientAppointment(user, appointmentId, payload.slotId);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+
+  const patientCoordinationMatch = url.pathname.match(/^\/api\/appointments\/([0-9a-f-]+)\/coordination-proposals\/([0-9a-f-]+)$/i);
+  if (request.method === 'PATCH' && patientCoordinationMatch) {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập để phản hồi đề xuất đổi lịch.' }); return; }
+    const access = await ensurePatientAccess(user);
+    if (!access.ok) { sendJson(response, access.status, access.data); return; }
+    let payload;
+    try { payload = await readBody(request); }
+    catch { sendJson(response, 400, { message: 'Nội dung phản hồi không hợp lệ.' }); return; }
+    const result = await respondAppointmentRescheduleProposal(user, patientCoordinationMatch[1], patientCoordinationMatch[2], payload);
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }

@@ -342,6 +342,7 @@ function TrangThongTin({ slug, onNavigate, onBackHome }) {
           {PAGE_ORDER.map((item) => (
             <a
               className={item.slug === slug ? 'active' : ''}
+              aria-current={item.slug === slug ? 'page' : undefined}
               href={`/thong-tin/${item.slug}`}
               key={item.slug}
               onClick={(event) => {

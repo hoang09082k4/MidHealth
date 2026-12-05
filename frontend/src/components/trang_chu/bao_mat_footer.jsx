@@ -1,4 +1,4 @@
-import { useClinic } from '../../lib/clinic';
+import { defaultClinic, useClinic } from '../../lib/clinic';
 import BieuTuongLogo from '../dung_chung/bieu_tuong_logo';
 
 const INFO_LINKS = {
@@ -97,7 +97,7 @@ function MucBaoMatFooter({ onNavigate, onOpenBookingOverview }) {
       <div className="footer-grid">
         <section className="footer-brand" aria-labelledby="footer-brand-title">
           <div id="footer-brand-title" className="footer-logo"><BieuTuongLogo /></div>
-          <p className="footer-eyebrow">{clinic.name}</p>
+          {clinic.name !== defaultClinic.name && <p className="footer-eyebrow">{clinic.name}</p>}
           <p>
             Đặt lịch với bác sĩ của phòng khám và quản lý phiếu khám trực tuyến
             trên một giao diện thống nhất.

@@ -1,0 +1,44 @@
+/* MidHealth workspace design tokens. */
+.doctor-page,
+.patient-site-shell {
+  --mh-primary: var(--blue, #176bdd);
+  --mh-primary-hover: #125bbf;
+  --mh-primary-active: #104b9c;
+  --mh-primary-subtle: #eef6ff;
+  --mh-secondary: var(--green, #16b978);
+  --mh-background: #f4f7fb;
+  --mh-surface: var(--surface, #fff);
+  --mh-surface-muted: #f7f9fc;
+  --mh-border: var(--line, #dce6f2);
+  --mh-border-strong: #c7d4e3;
+  --mh-text: var(--ink, #071832);
+  --mh-text-secondary: var(--muted, #5e6b7d);
+  --mh-text-muted: #788699;
+  --mh-success: #16804a;
+  --mh-success-bg: #edf8f1;
+  --mh-warning: #9a5a00;
+  --mh-warning-bg: #fff7e6;
+  --mh-error: #a52d27;
+  --mh-error-bg: #fff3f1;
+  --mh-info: #245c9f;
+  --mh-info-bg: #eef6ff;
+  --mh-disabled: #eef1f4;
+  --mh-focus: #8dbaff;
+  --mh-radius-sm: 6px;
+  --mh-radius-md: 9px;
+  --mh-radius-lg: 14px;
+  --mh-shadow-sm: 0 1px 3px rgb(18 42 70 / 5%);
+  --mh-shadow-popover: 0 14px 34px rgb(30 50 75 / 16%);
+  --mh-space-1: 4px;
+  --mh-space-2: 8px;
+  --mh-space-3: 12px;
+  --mh-space-4: 16px;
+  --mh-space-5: 20px;
+  --mh-space-6: 24px;
+  --mh-space-8: 32px;
+  --mh-space-10: 40px;
+  --mh-font-caption: 12px;
+  --mh-font-helper: var(--mh-workspace-caption);
+  --mh-font-body: var(--mh-workspace-body);
+  --mh-control-height: 42px;
+}

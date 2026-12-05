@@ -13,6 +13,8 @@ import { useReferenceData } from '../../lib/reference_data';
 import { hasEmergencyHint } from '../../lib/booking_recommendations';
 import { getDoctorProfileContent } from '../../lib/doctor_profile_content';
 import TrangPhieuKham, { PhieuKhamChiTiet, co_gia_tri, tao_dong_phieu_kham } from '../phieu_kham/phieu_kham_dien_tu';
+import TrangDangTai from '../dung_chung/trang_dang_tai';
+import { MidHealthIcon } from '../dung_chung/midhealth_icon';
 
 const CANVAS_FONT = 'Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
@@ -331,20 +333,25 @@ function ProfileModal({ mode, profile, errors, isSaving, onClose, onChange, onSa
   );
 }
 
-function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', initialReason = '', followUpFromAppointmentId = null, user, onBackHome, onScreenChange, onSignOut, onOpenAuth }) {
+function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', initialReason = '', followUpFromAppointmentId = null, followUpDate = null, followUpPatientProfileId = null, user, onBackHome, onScreenChange, onSignOut, onOpenAuth }) {
   const clinic = useClinic();
   const profileContent = useMemo(() => getDoctorProfileContent(doctor), [doctor]);
+  const minimumBookingDate = followUpFromAppointmentId && /^\d{4}-\d{2}-\d{2}$/.test(followUpDate || '')
+    ? (followUpDate > todayValue() ? followUpDate : todayValue())
+    : todayValue();
   const specialtyFee = ((doctor.specialtyId && services.find(service => service.specialtyId === doctor.specialtyId))
     || services.find(service => service.name === doctor.specialty))?.fee;
   const consultationFee = doctor.consultationFee ?? specialtyFee;
   const [reason, setReason] = useState(initialReason);
   const [screen, setScreen] = useState(initialScreen === 'success' ? 'detail' : initialScreen);
-  const [rangeStart, setRangeStart] = useState(todayValue());
+  const [rangeStart, setRangeStart] = useState(minimumBookingDate);
   const [rawSlots, setRawSlots] = useState([]);
   const [isSlotLoading, setIsSlotLoading] = useState(false);
   const [slotMessage, setSlotMessage] = useState('');
+  const [slotError, setSlotError] = useState('');
+  const [slotReload, setSlotReload] = useState(0);
   const [clockKey, setClockKey] = useState(() => currentMinuteKey());
-  const dates = useMemo(() => groupSlots(rawSlots, new Date()).slice(0, DAYS_PER_PAGE), [rawSlots, clockKey]);
+  const dates = useMemo(() => groupSlots(rawSlots, new Date()).filter(date => date.value >= minimumBookingDate).slice(0, DAYS_PER_PAGE), [rawSlots, clockKey, minimumBookingDate]);
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedTime, setSelectedTime] = useState(null);
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -378,6 +385,11 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
   }, [screen]);
 
   useEffect(() => {
+    setRangeStart(minimumBookingDate);
+    setSelectedTime(null);
+  }, [doctor.id, followUpFromAppointmentId, minimumBookingDate]);
+
+  useEffect(() => {
     setScreen(initialScreen === 'success' && !appointment ? 'detail' : initialScreen);
   }, [doctor.id, initialScreen]);
 
@@ -390,9 +402,10 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
     let isMounted = true;
     setIsSlotLoading(true);
     setSlotMessage('');
+    setSlotError('');
     setRawSlots([]);
 
-    if (doctor.bookable === false) { setIsSlotLoading(false); setSlotMessage('Phòng khám chưa mở lịch trực tuyến cho hồ sơ này. Vui lòng xem lại sau.'); return; }
+    if (clinic.onlineBooking?.enabled === false) { setIsSlotLoading(false); setSlotMessage('Phòng khám đang tạm dừng đặt lịch trực tuyến. Vui lòng liên hệ phòng khám.'); return; }
     listDoctorSlots(doctor.id, { fromDate: rangeStart, days: DAYS_LOOKAHEAD })
       .then((slots) => {
         if (!isMounted) return;
@@ -402,7 +415,7 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
       .catch((error) => {
         if (!isMounted) return;
         setRawSlots([]);
-        setSlotMessage(error.message || 'Không thể tải lịch khám của bác sĩ.');
+        setSlotError(error.message || 'Không thể tải lịch khám của bác sĩ.');
       })
       .finally(() => {
         if (isMounted) setIsSlotLoading(false);
@@ -411,7 +424,7 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
     return () => {
       isMounted = false;
     };
-  }, [doctor.id, rangeStart]);
+  }, [doctor.id, clinic.onlineBooking?.enabled, rangeStart, slotReload]);
 
   useEffect(() => {
     if (!dates.length) {
@@ -439,6 +452,17 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
         if (!isMounted) return;
         const nextProfiles = items.map(mapApiProfile);
         setProfiles(nextProfiles);
+        if (followUpPatientProfileId) {
+          const linkedProfile = nextProfiles.find(item => item.id === followUpPatientProfileId);
+          if (!linkedProfile) {
+            setSelectedPatient(null);
+            setProfilesError('Không tìm thấy hồ sơ bệnh nhân của lần khám gốc. Vui lòng liên hệ phòng khám để được hỗ trợ; không thể đổi sang hồ sơ khác khi đặt tái khám.');
+            return;
+          }
+          setSelectedPatient(linkedProfile);
+          setProfilesError('');
+          return;
+        }
         setSelectedPatient((current) => (
           current?.id
             ? nextProfiles.find((item) => item.id === current.id) || nextProfiles[0]
@@ -450,7 +474,7 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
     return () => {
       isMounted = false;
     };
-  }, [user, profilesReload]);
+  }, [user, profilesReload, followUpPatientProfileId]);
 
   const chooseDate = (date) => {
     setSelectedDate(date);
@@ -623,7 +647,7 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
       }
     } catch (error) {
       setMessage(error.message || 'Có lỗi xảy ra khi đặt lịch.');
-      if (error.status === 409) {
+      if (error.status === 409 && !followUpFromAppointmentId) {
         setSelectedTime(null);
         setEditingSchedule(true);
         try {
@@ -664,24 +688,28 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
 
   const renderDatePicker = () => (
     <section className="quick-booking-block compact">
+      {followUpFromAppointmentId && <aside className="booking-followup-context"><strong>Đặt lịch tái khám</strong><span>Ngày sớm nhất: {minimumBookingDate.split('-').reverse().join('/')} · Lịch sẽ gắn với hồ sơ bệnh nhân của lần khám trước.</span></aside>}
       <div className="booking-date-row compact">
-        <button className="round-arrow" type="button" disabled={rangeStart <= todayValue()} onClick={() => setRangeStart(addDays(rangeStart, -DAYS_PER_PAGE))}><i className="ui-chevron left" aria-hidden="true" /></button>
+        <button className="round-arrow" type="button" aria-label="Xem các ngày trước" disabled={rangeStart <= minimumBookingDate} onClick={() => setRangeStart(addDays(rangeStart, -DAYS_PER_PAGE))}><i className="ui-chevron left" aria-hidden="true" /></button>
         {dates.map((date) => (
           <button className={selectedDate?.value === date.value ? 'active' : ''} key={date.value} type="button" onClick={() => chooseDate(date)}>
             <strong>{date.label}</strong>
             <span>{date.slots.length} khung giờ</span>
           </button>
         ))}
-        <button className="round-arrow" type="button" onClick={() => setRangeStart(addDays(rangeStart, DAYS_PER_PAGE))}><i className="ui-chevron right" aria-hidden="true" /></button>
+        <button className="round-arrow" type="button" aria-label="Xem các ngày tiếp theo" onClick={() => setRangeStart(addDays(rangeStart, DAYS_PER_PAGE))}><i className="ui-chevron right" aria-hidden="true" /></button>
       </div>
-      {isSlotLoading && <p className="slot-load-note">Đang tải lịch khám...</p>}
-      {!isSlotLoading && slotMessage && <p className="slot-load-note">{slotMessage}</p>}
-      {!isSlotLoading && dates.length === 0 && <p className="empty-slot-note">Hiện chưa có lịch khám phù hợp</p>}
+      {isSlotLoading && <TrangDangTai compact title="Đang tải lịch khám" />}
+      {!isSlotLoading && slotError && <div className="patient-notice" role="alert"><span>{slotError}</span><button type="button" onClick={() => setSlotReload(value => value + 1)}>Thử lại</button></div>}
+      {!isSlotLoading && slotMessage && <p className="slot-load-note">{slotMessage}
+        {clinic.onlineBooking?.enabled !== false && <> <button type="button" className="link-button" onClick={() => setSlotReload(value => value + 1)}>Làm mới lịch</button></>}
+      </p>}
+      {!isSlotLoading && !slotMessage && !slotError && dates.length === 0 && <p className="empty-slot-note">Hiện chưa có lịch khám phù hợp</p>}
       {selectedDate && (
         <>
           {[['morning', 'Buổi sáng', morningSlots], ['afternoon', 'Buổi chiều', afternoonSlots]].map(([key, label, slots]) => slots.length > 0 && (
             <section className="slot-session" key={key} aria-label={label}>
-              <div className="slot-session-heading"><span className="slot-session-icon" aria-hidden="true">☼</span><h3>{label}</h3></div>
+              <div className="slot-session-heading"><span className="slot-session-icon" aria-hidden="true"><MidHealthIcon name="clock" size={16} /></span><h3>{label}</h3></div>
               <div className="time-slot-grid compact">
                 {slots.map((slot) => (
                   <button
@@ -750,9 +778,9 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
   if (screen === 'success' && appointment) {
     return (
       <section className="booking-success-page">
-        <article className="booking-success-card">
-          <div className="success-check" aria-hidden="true">{appointment.rawStatus === 'pending' ? '…' : '✓'}</div>
-          <h1>{appointment.rawStatus === 'pending' ? 'Chờ thanh toán tiền cọc' : 'Đặt lịch thành công!'}</h1>
+        <article className="booking-success-card" data-status={appointment.rawStatus}>
+          <div className="success-check" aria-hidden="true"><MidHealthIcon name={appointment.rawStatus === 'pending' ? 'clock' : 'check'} size={26} /></div>
+          <h1>{appointment.rawStatus === 'pending' ? (appointment.followUpFromAppointmentId ? 'Chờ xác nhận lịch tái khám' : 'Chờ thanh toán tiền cọc') : (appointment.followUpFromAppointmentId ? 'Đặt lịch tái khám thành công!' : 'Đặt lịch thành công!')}</h1>
           {appointment.rawStatus === 'pending' && <p>Cọc cần thanh toán: <strong>{Number(appointment.depositAmount || 0).toLocaleString('vi-VN')} ₫</strong>. Lịch chỉ được xác nhận sau khi PayPal báo thanh toán thành công.</p>}
           {message && <div className="booking-message" role="alert">{message}</div>}
           {appointment.rawStatus !== 'pending' && <p>Vui lòng đến trước giờ khám khoảng 15 phút, mang giấy tờ định danh và cung cấp họ tên, ngày sinh cho quầy tiếp nhận. Nếu dự kiến đến trễ, hãy liên hệ phòng khám.</p>}
@@ -813,13 +841,14 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
                   <span>2</span> Hồ sơ bệnh nhân <i className={`ui-chevron ${patientSectionOpen ? 'up' : 'down'}`} aria-hidden="true" />
                 </button>
                 <div className="doctor-patient-section" hidden={!patientSectionOpen} id="doctor-patient-section">
-                    {profilesLoading && <p role="status">Đang tải hồ sơ bệnh nhân...</p>}
+                    {profilesLoading && <TrangDangTai compact title="Đang tải hồ sơ bệnh nhân" />}
                     {profilesError && <div className="booking-message" role="alert">{profilesError} <button type="button" onClick={() => setProfilesReload((current) => current + 1)}>Thử tải lại</button></div>}
                     {!profilesLoading && !profilesError && !profiles.length && <p>Tài khoản đã được tạo nhưng hồ sơ đăng ký chưa được lưu. Vui lòng hoàn tất hồ sơ để đặt lịch.</p>}
+                    {followUpFromAppointmentId && <p className="booking-followup-context-note">Đang tái khám cho đúng hồ sơ đã khám trước đó. Để bảo đảm lịch gắn đúng bệnh nhân, không thể đổi người bệnh ở bước này.</p>}
                     <div className="doctor-patient-list">
-                      {profiles.map((profile) => renderPatientCard(profile))}
+                      {profiles.filter(profile => !followUpPatientProfileId || profile.id === followUpPatientProfileId).map((profile) => renderPatientCard(profile))}
                     </div>
-                    <div className="doctor-add-profile-wrap">
+                    {!followUpFromAppointmentId && <div className="doctor-add-profile-wrap">
                       <button className="doctor-add-profile" type="button" onClick={() => setShowAddProfileMenu((current) => !current)}>Thêm hồ sơ mới</button>
                       {showAddProfileMenu && (
                         <div className="doctor-add-profile-popover">
@@ -829,7 +858,7 @@ function TrangDatLichBacSi({ doctor, services = [], initialScreen = 'detail', in
                           </button>
                         </div>
                       )}
-                    </div>
+                    </div>}
                     <h3 className="optional-title">Thông tin khám</h3>
                     {selectedPatient && (selectedPatient.medicalHistory || selectedPatient.allergies || selectedPatient.bloodGroup) && <aside className="booking-patient-health-note">
                       <strong>Thông tin sức khỏe trong hồ sơ đã chọn</strong>

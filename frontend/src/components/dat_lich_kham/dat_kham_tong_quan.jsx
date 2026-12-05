@@ -11,6 +11,7 @@ function TrangDatKhamTongQuan({ catalog = fallbackCatalog, initialSpecialty, act
   const [keyword, setKeyword] = useState('');
   const [specialty, setSpecialty] = useState(initialSpecialty?.name || '');
   const [recentFollowUps, setRecentFollowUps] = useState([]);
+  const [alternativeDoctorIds, setAlternativeDoctorIds] = useState({});
   const [page, setPage] = useState(1);
   useEffect(() => { setSpecialty(initialSpecialty?.name || ''); setPage(1); }, [initialSpecialty?.name]);
   useEffect(() => {
@@ -20,16 +21,22 @@ function TrangDatKhamTongQuan({ catalog = fallbackCatalog, initialSpecialty, act
     listAppointments(user).then(items => {
       if (!active) return;
       const catalogNames = new Set([...catalog.specialties.map(item => item.name), ...catalog.doctors.map(item => item.specialty)].filter(Boolean));
+      const linkedVisits = (items || []).filter(item => item.followUpFromAppointmentId);
+      const followUpStatusPriority = { pending: 0, confirmed: 1, completed: 2 };
       const recommendations = (items || []).filter(item => item.rawStatus === 'completed' && item.visitResult?.followUpDate && item.visitResult?.followUpPurpose?.trim() && item.visitResult?.followUpInstructions?.trim())
         .slice(0, 30).map(item => ({
           id: item.id,
           doctorId: item.doctorId,
           patientName: item.patientName,
+          patientProfileId: item.patientProfile?.id || '',
           followUpDate: item.visitResult.followUpDate,
           purpose: item.visitResult.followUpPurpose.trim(),
           instruction: item.visitResult.followUpInstructions.trim(),
           specialty: [...catalogNames].find(name => normalizeText(name) === normalizeText(item.department)) || '',
           date: item.dateValue,
+          linkedAppointment: linkedVisits
+            .filter(visit => visit.followUpFromAppointmentId === item.id && ['pending', 'confirmed', 'completed'].includes(visit.rawStatus))
+            .sort((left, right) => followUpStatusPriority[left.rawStatus] - followUpStatusPriority[right.rawStatus])[0] || null,
         })).slice(0, 3);
       setRecentFollowUps(recommendations);
     }).catch(() => { if (active) setRecentFollowUps([]); });
@@ -49,11 +56,27 @@ function TrangDatKhamTongQuan({ catalog = fallbackCatalog, initialSpecialty, act
       {(keyword || specialty) && <button className="clinic-secondary" onClick={() => { setKeyword(''); setSpecialty(''); setPage(1); }}>Xóa bộ lọc</button>}
     </div>
     {recentFollowUps.length > 0 && <section className="booking-personal-followups" aria-labelledby="booking-followup-title">
-      <h2 id="booking-followup-title">Nhắc theo dặn dò từ lần khám trước</h2>
-      <p>Chỉ hiển thị nội dung bác sĩ đã ghi trong hồ sơ của bạn. Nếu cần tái khám, bạn có thể xem lại chuyên khoa đã khám.</p>
+      <h2 id="booking-followup-title">Tái khám theo dặn dò của bác sĩ</h2>
+      <p>Chọn ngày từ ngày bác sĩ đề nghị trở đi. Lịch tái khám được liên kết với đúng hồ sơ và lần khám trước.</p>
       {recentFollowUps.map(item => {
         const previousDoctor = catalog.doctors.find(doctor => doctor.id === item.doctorId && doctor.bookable !== false);
-        return <article key={item.id}><div><strong>{item.patientName || 'Hồ sơ bệnh nhân'}{item.specialty ? ` · ${item.specialty}` : ''} · Dự kiến tái khám {item.followUpDate.split('-').reverse().join('/')}</strong><p><b>Mục đích:</b> {item.purpose}</p><p>{item.instruction}</p></div>{previousDoctor && <button type="button" className="clinic-primary" onClick={() => onBookDoctor?.(previousDoctor, `Tái khám ${item.followUpDate}: ${item.purpose}. ${item.instruction}`, item.id)}>Đặt lịch tái khám</button>}{item.specialty && !previousDoctor && <button type="button" className="clinic-secondary" onClick={() => { setSpecialty(item.specialty); setPage(1); }}>Xem chuyên khoa</button>}</article>;
+        const alternatives = item.specialty ? catalog.doctors.filter(doctor => doctor.bookable !== false && doctor.id !== item.doctorId && normalizeText(doctor.specialty) === normalizeText(item.specialty)) : [];
+        const selectedAlternative = alternatives.find(doctor => doctor.id === alternativeDoctorIds[item.id]);
+        const appointment = item.linkedAppointment;
+        const linkedStatus = appointment?.rawStatus === 'completed'
+          ? `Đã tái khám ngày ${appointment.dateDisplay || appointment.dateValue || ''}.`
+          : appointment?.rawStatus === 'pending'
+            ? `Đã tạo lịch tái khám ngày ${appointment.dateDisplay || appointment.dateValue || ''}; đang chờ thanh toán cọc hoặc xác nhận.`
+            : appointment ? `Đã đặt lịch tái khám ngày ${appointment.dateDisplay || appointment.dateValue || ''}.` : '';
+        return <article key={item.id}>
+          <div><strong>{item.patientName || 'Hồ sơ bệnh nhân'}{item.specialty ? ` · ${item.specialty}` : ''} · Tái khám từ {item.followUpDate.split('-').reverse().join('/')}</strong><p><b>Mục đích:</b> {item.purpose}</p><p>{item.instruction}</p></div>
+          {appointment ? <p className="booking-followup-status" role="status">{linkedStatus} Xem trạng thái và đổi lịch tại Tài khoản → Lịch khám.</p> : <div className="booking-followup-actions">
+            {previousDoctor && <button type="button" className="clinic-primary" disabled={!item.patientProfileId} title={!item.patientProfileId ? 'Lần khám trước chưa liên kết hồ sơ bệnh nhân đã lưu.' : undefined} onClick={() => onBookDoctor?.(previousDoctor, `Tái khám: ${item.purpose}. ${item.instruction}`, item.id, item.followUpDate, item.patientProfileId)}>Đặt lịch với bác sĩ cũ</button>}
+            {!previousDoctor && alternatives.length > 0 && <><label>Chọn bác sĩ cùng chuyên khoa<select value={alternativeDoctorIds[item.id] || ''} onChange={event => setAlternativeDoctorIds(current => ({ ...current, [item.id]: event.target.value }))}><option value="">Chọn bác sĩ</option>{alternatives.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}</select></label><button type="button" className="clinic-primary" disabled={!selectedAlternative || !item.patientProfileId} onClick={() => onBookDoctor?.(selectedAlternative, `Tái khám: ${item.purpose}. ${item.instruction}`, item.id, item.followUpDate, item.patientProfileId)}>Chọn lịch tái khám</button></>}
+            {!previousDoctor && !alternatives.length && <p>Bác sĩ cũ hiện chưa mở lịch trực tuyến. Vui lòng liên hệ phòng khám để được sắp lịch theo đúng chuyên khoa.</p>}
+            {!item.patientProfileId && <small>Chưa tìm thấy hồ sơ bệnh nhân gắn với lần khám này. Liên hệ phòng khám để được hỗ trợ đặt tái khám.</small>}
+          </div>}
+        </article>;
       })}
     </section>}
     <p className="clinic-result-count" role="status">{doctors.length} bác sĩ{specialty ? ` · ${specialty}` : ' của phòng khám'}</p>

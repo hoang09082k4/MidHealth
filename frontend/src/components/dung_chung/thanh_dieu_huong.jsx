@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import BieuTuongLogo from './bieu_tuong_logo';
+import { MidHealthIcon } from './midhealth_icon';
 
 const ACCOUNT_ITEMS = [
   { id: 'lich_kham', label: 'Lịch khám' },
@@ -24,6 +25,7 @@ function lay_ten_tat(user) {
 
 function ThanhDieuHuong({
   user,
+  isHome,
   onHome,
   onPublicInfo,
   onBook,
@@ -68,12 +70,14 @@ function ThanhDieuHuong({
   return (
     <header className="site-header">
       <button className="logo-button" type="button" onClick={onHome} aria-label="Về trang chủ MidHealth">
-        <BieuTuongLogo />
+        <BieuTuongLogo showMark />
       </button>
 
-      <button type="button" className="clinic-mobile-toggle" aria-controls="clinic-main-nav" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? 'Đóng ✕' : 'Menu ☰'}</button>
+      <button type="button" className="clinic-mobile-toggle" aria-controls="clinic-main-nav" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>
+        {mobileOpen ? 'Đóng' : 'Menu'} <MidHealthIcon name={mobileOpen ? 'close' : 'menu'} size={15} />
+      </button>
       <nav id="clinic-main-nav" className={'main-nav' + (mobileOpen ? ' mobile-open' : '')} aria-label="Điều hướng chính" onClick={event => { if (event.target.closest('a, button') && !event.target.closest('.main-nav-booking')) setMobileOpen(false); }}>
-        <button type="button" onClick={onHome}>Trang chủ</button>
+        <button type="button" aria-current={isHome ? 'page' : undefined} onClick={onHome}><span>Trang chủ</span></button>
         <button type="button" onClick={() => onPublicInfo('gioi-thieu')}>Giới thiệu</button>
         <div className="booking-menu" ref={bookingRef}>
           <button
@@ -86,7 +90,7 @@ function ThanhDieuHuong({
               setIsAccountOpen(false);
             }}
           >
-            Đặt khám <span aria-hidden="true">▾</span>
+            Đặt khám <MidHealthIcon name="chevron" size={16} />
           </button>
 
           {isBookingOpen ? (
@@ -128,7 +132,7 @@ function ThanhDieuHuong({
             }}
           >
             {user.photoURL ? <img src={user.photoURL} alt="" /> : <span>{lay_ten_tat(user)}</span>}
-            <i aria-hidden="true">▾</i>
+            <MidHealthIcon name="chevron" size={15} />
           </button>
 
           {isAccountOpen ? (

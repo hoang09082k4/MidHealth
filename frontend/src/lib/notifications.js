@@ -210,6 +210,28 @@ export function buildNotifications(appointments, user) {
 
     if (appointment.rescheduledAt && appointment.status === 'Đã đặt lịch') notifications.push(makeNotification('rescheduled', appointment, now));
 
+    const coordination = appointment.coordinationProposal;
+    if (coordination?.status === 'pending' && coordination.target_slot) {
+      const target = coordination.target_slot;
+      const targetDate = target.slot_date?.split('-').reverse().join('/') || '';
+      const targetTime = `${String(target.start_time || '').slice(0, 5)}–${String(target.end_time || '').slice(0, 5)}`;
+      const targetAppointment = { ...appointment, doctorName: target.doctor_name || 'Bác sĩ', doctorShortName: target.doctor_name || 'Bác sĩ', dateDisplay: targetDate, time: targetTime };
+      const place = target.doctor_name || 'Bác sĩ';
+      const schedule = [targetDate, targetTime].filter(Boolean).join(' · ');
+      const message = `Trưởng khoa đề xuất đổi lịch sang ${place}${schedule ? `, ${schedule}` : ''}. Mở phiếu khám để xem và xác nhận.`;
+      notifications.push(notificationPayload({
+        id: `reschedule_proposal:${coordination.id}`,
+        type: 'reschedule_proposal',
+        title: 'Có đề xuất đổi lịch cần xác nhận',
+        message,
+        createdAt: coordination.created_at || now.toISOString(),
+      }, targetAppointment, place, schedule,
+      `${coordination.reason || 'Trưởng khoa gửi một đề xuất đổi lịch.'} Lịch hiện tại chỉ thay đổi sau khi bạn đồng ý.`, [
+        'Mở lịch khám để đồng ý đổi lịch hoặc từ chối đề xuất.',
+        'Nếu khung giờ đề xuất không phù hợp, hãy liên hệ phòng khám để trao đổi phương án khác.',
+      ]));
+    }
+
     if (appointment.clinicianAbsent && ['Đã đặt lịch','Đã xác nhận'].includes(appointment.status)) notifications.push(makeNotification('doctor_absent', appointment, now));
     else if (appointment.delayMinutes > 0 && ['Đã đặt lịch','Đã xác nhận'].includes(appointment.status)) notifications.push(makeNotification('doctor_delay', appointment, now));
 

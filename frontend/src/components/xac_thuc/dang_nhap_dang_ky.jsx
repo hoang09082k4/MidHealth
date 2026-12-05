@@ -1,12 +1,15 @@
 import {
+  browserLocalPersistence,
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  setPersistence,
   signInWithEmailAndPassword,
   signOut,
   updatePassword,
   updateProfile,
 } from 'firebase/auth';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { saveRegistrationProfile } from '../../lib/appointments';
 import {
   firebaseAuth,
@@ -16,6 +19,39 @@ import {
 } from '../../lib/firebase';
 import { apiBaseUrl } from '../../lib/api_base';
 import { useReferenceData } from '../../lib/reference_data';
+import { MidHealthIcon } from '../dung_chung/midhealth_icon';
+
+const patientBenefits = [
+  ['calendar', 'Đặt lịch nhanh chóng', 'Tìm bác sĩ, chọn thời gian và đặt khám trong vài bước.'],
+  ['clipboard', 'Quản lý hồ sơ sức khỏe', 'Lưu và tra cứu hồ sơ của người khám trong tài khoản.'],
+  ['file', 'Xem kết quả trực tuyến', 'Theo dõi phiếu khám và kết quả đã được phòng khám cập nhật.'],
+];
+
+function AuthVisual() {
+  return (
+    <div className="auth-visual">
+      <div className="auth-caption">
+        <h1>Đặt khám <strong>DỄ DÀNG HƠN</strong> tại <b>MidHealth</b></h1>
+        <p>Quản lý lịch hẹn, hồ sơ và theo dõi kết quả khám ngay trong tài khoản.</p>
+        <ul className="auth-benefits">
+          {patientBenefits.map(([icon, title, description]) => (
+            <li key={icon}>
+              <span className="auth-benefit-icon"><MidHealthIcon name={icon} size={24} /></span>
+              <div><strong>{title}</strong><p>{description}</p></div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="auth-orbit">
+        <div className="auth-bubble bubble-chat" aria-hidden="true"><MidHealthIcon name="user" size={26} /></div>
+        <div className="auth-bubble bubble-video" aria-hidden="true"><MidHealthIcon name="medical" size={26} /></div>
+        <div className="auth-bubble bubble-heart" aria-hidden="true"><MidHealthIcon name="heart" size={26} /></div>
+        <div className="auth-bubble bubble-phone" aria-hidden="true"><MidHealthIcon name="calendar" size={24} /></div>
+        <img className="auth-illustration" src="/image_chung/midhealth-health-record.webp" alt="" />
+      </div>
+    </div>
+  );
+}
 
 const GOOGLE_AUTH_MODE_KEY = 'midhealth_google_auth_mode';
 const initialProfile = {
@@ -161,6 +197,8 @@ function CacBuocDangKy({ step }) {
 }
 
 function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
+  const emailId = useId();
+  const passwordId = useId();
   const otpInputRefs = useRef([]);
   const googleRedirectHandledRef = useRef(false);
   const submitInFlightRef = useRef(false);
@@ -183,6 +221,8 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
   const [message, setMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const loginPersistence = form.remember ? browserLocalPersistence : browserSessionPersistence;
   useEffect(() => {
     if (!resendAvailableAt) {
       setResendSeconds(0);
@@ -211,6 +251,7 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
   }, []);
 
   useEffect(() => {
+    setPasswordVisible(false);
     if (initialMode === 'complete-profile') {
       const currentUser = firebaseAuth.currentUser;
       setMode('signup');
@@ -320,6 +361,7 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
   };
 
   const mo_form_dang_ky = () => {
+    setPasswordVisible(false);
     setMode('signup-entry');
     setSignupStep(1);
     setOtpSent(false);
@@ -512,6 +554,7 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
 
     try {
       sessionStorage.removeItem(GOOGLE_AUTH_MODE_KEY);
+      if (mode === 'signin') await setPersistence(firebaseAuth, loginPersistence);
       const credential = await signInWithGooglePopup();
       await xu_ly_google_credential(credential, mode);
     } catch (error) {
@@ -545,6 +588,7 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
       password: form.password,
       portal: 'account',
     });
+    await setPersistence(firebaseAuth, loginPersistence);
     const credential = await signInWithEmailAndPassword(firebaseAuth, form.email.trim(), form.password);
     return { user: credential.user, role: account?.appUser?.role };
   };
@@ -570,6 +614,7 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
 
     try {
       if (mode === 'signin') {
+        setPasswordVisible(false);
         const { user: authUser, role } = await dang_nhap_email();
         try {
           if (role === 'patient') await xac_minh_cong_benh_nhan(authUser);
@@ -673,7 +718,6 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
     return errors;
   };
 
-  const canSubmitSignin = !isLoading && !thong_bao_email(form.email) && Boolean(form.password);
   const canSubmitSignupEmail = !isLoading && !thong_bao_email(form.email);
   const canSubmitSignupPassword = !isLoading && !thong_bao_mat_khau(form.password);
   const canFinishProfile = !isLoading && !Object.keys(validateSignupProfile()).length;
@@ -804,26 +848,13 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
   if (mode === 'signup-entry') {
     return (
       <section className="auth-page">
-        <div className="auth-visual">
-          <div className="auth-orbit">
-            <div className="auth-bubble bubble-chat">≡</div>
-            <div className="auth-bubble bubble-video">▮</div>
-            <div className="auth-bubble bubble-heart">♥</div>
-            <div className="auth-bubble bubble-phone">☎</div>
-            <div className="auth-bubble bubble-doctor">BS</div>
-            <div className="auth-caption">
-              Đặt khám <strong>DỄ DÀNG HƠN</strong><br />
-              tại <b>MidHealth</b> với đội ngũ bác sĩ<br />
-              và lịch khám của phòng khám
-            </div>
-          </div>
-        </div>
+        <AuthVisual />
 
         <div className="auth-panel">
           <div className="auth-card auth-card-page">
             <div className="auth-switch">
-              <button type="button" onClick={() => setMode('signin')}>Đăng nhập</button>
-              <button className="active" type="button">Đăng ký</button>
+              <button type="button" onClick={() => setMode('signin')}><MidHealthIcon name="user" />Đăng nhập</button>
+              <button className="active" type="button"><MidHealthIcon name="users" />Đăng ký</button>
             </div>
 
             <form
@@ -836,7 +867,10 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
             >
               <label>
                 Email
-                <input className={fieldErrors.email ? 'has-error' : ''} type="text" inputMode="email" value={form.email} onChange={(event) => cap_nhat_form('email', event.target.value)} placeholder="Nhập email để nhận OTP" />
+                <span className="auth-field-control">
+                  <MidHealthIcon name="mail" />
+                  <input className={fieldErrors.email ? 'has-error' : ''} type="text" inputMode="email" value={form.email} onChange={(event) => cap_nhat_form('email', event.target.value)} placeholder="Nhập email để nhận OTP" />
+                </span>
                 {fieldErrors.email && <small className="field-error">{fieldErrors.email}</small>}
               </label>
               {message && <div className="auth-message">{message}</div>}
@@ -865,65 +899,73 @@ function DangNhapDangKy({ initialMode = 'signin', onBack, onAuthSuccess }) {
 
   return (
     <section className="auth-page">
-      <div className="auth-visual">
-        <div className="auth-orbit">
-          <div className="auth-bubble bubble-chat">≡</div>
-          <div className="auth-bubble bubble-video">▮</div>
-          <div className="auth-bubble bubble-heart">♥</div>
-          <div className="auth-bubble bubble-phone">☎</div>
-          <div className="auth-bubble bubble-doctor">BS</div>
-          <div className="auth-caption">
-            Đặt khám <strong>DỄ DÀNG HƠN</strong><br />
-            tại <b>MidHealth</b> với đội ngũ bác sĩ<br />
-            và lịch khám của phòng khám
-          </div>
-        </div>
-      </div>
+      <AuthVisual />
 
       <div className="auth-panel">
         <div className="auth-card auth-card-page">
           <div className="auth-switch">
-            <button className="active" type="button">Đăng nhập</button>
-            <button type="button" onClick={mo_form_dang_ky} disabled={isLoading}>Đăng ký</button>
+            <button className="active" type="button"><MidHealthIcon name="user" />Đăng nhập</button>
+            <button type="button" onClick={mo_form_dang_ky} disabled={isLoading}><MidHealthIcon name="users" />Đăng ký</button>
           </div>
 
-          <form onSubmit={handleSubmit} className="auth-form" autoComplete="off" noValidate>
-            <label>
-              Email
-              <input
-                autoComplete="email"
-                name="midhealth_login_email"
-                type="text"
-                inputMode="email"
-                value={form.email}
-                onChange={(event) => cap_nhat_form('email', event.target.value)}
-                placeholder="Email"
-                className={fieldErrors.email ? 'has-error' : ''}
-              />
-              {fieldErrors.email && <small className="field-error">{fieldErrors.email}</small>}
-            </label>
-            <label>
-              Mật khẩu
-              <input
-                autoComplete="new-password"
-                name="midhealth_login_password"
-                type="password"
-                value={form.password}
-                onChange={(event) => cap_nhat_form('password', event.target.value)}
-                placeholder="Nhập mật khẩu"
-                className={fieldErrors.password ? 'has-error' : ''}
-              />
-              {fieldErrors.password && <small className="field-error">{fieldErrors.password}</small>}
-            </label>
+          <form onSubmit={handleSubmit} className="auth-form" aria-label="Đăng nhập" noValidate>
+            <div className="auth-field">
+              <label htmlFor={emailId}>Email</label>
+              <div className="auth-field-control">
+                <MidHealthIcon name="mail" />
+                <input
+                  id={emailId}
+                  autoComplete="username"
+                  name="midhealth_login_email"
+                  type="text"
+                  inputMode="email"
+                  value={form.email}
+                  onChange={(event) => cap_nhat_form('email', event.target.value)}
+                  placeholder="Nhập email của bạn"
+                  className={fieldErrors.email ? 'has-error' : ''}
+                  aria-invalid={fieldErrors.email ? true : undefined}
+                  aria-describedby={fieldErrors.email ? `${emailId}-error` : undefined}
+                />
+              </div>
+              {fieldErrors.email && <small className="field-error" id={`${emailId}-error`}>{fieldErrors.email}</small>}
+            </div>
+            <div className="auth-field">
+              <label htmlFor={passwordId}>Mật khẩu</label>
+              <div className="auth-field-control auth-password-control">
+                <MidHealthIcon name="lock" />
+                <input
+                  id={passwordId}
+                  autoComplete="current-password"
+                  name="midhealth_login_password"
+                  type={passwordVisible ? 'text' : 'password'}
+                  value={form.password}
+                  onChange={(event) => cap_nhat_form('password', event.target.value)}
+                  placeholder="Nhập mật khẩu"
+                  className={fieldErrors.password ? 'has-error' : ''}
+                  aria-invalid={fieldErrors.password ? true : undefined}
+                  aria-describedby={fieldErrors.password ? `${passwordId}-error` : undefined}
+                />
+                <button
+                  className="auth-password-toggle"
+                  type="button"
+                  aria-label={passwordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  aria-controls={passwordId}
+                  onClick={() => setPasswordVisible((visible) => !visible)}
+                >
+                  <MidHealthIcon name={passwordVisible ? 'eyeOff' : 'eye'} />
+                </button>
+              </div>
+              {fieldErrors.password && <small className="field-error" id={`${passwordId}-error`}>{fieldErrors.password}</small>}
+            </div>
             <div className="auth-row">
               <label className="checkbox-line">
-                <input type="checkbox" checked={form.remember} onChange={(event) => cap_nhat_form('remember', event.target.checked)} />
-                Ghi nhớ mật khẩu
+                <input type="checkbox" checked={form.remember} onChange={(event) => cap_nhat_form('remember', event.target.checked)} disabled={isLoading} />
+                Ghi nhớ đăng nhập
               </label>
               <button className="link-button" type="button" onClick={handleResetPassword}>Quên mật khẩu?</button>
             </div>
-            {message && <div className="auth-message">{message}</div>}
-            <button type="submit" disabled={!canSubmitSignin}>{isLoading ? 'Đang xử lý...' : 'Đăng nhập'}</button>
+            {message && <div className="auth-message" role="status">{message}</div>}
+            <button type="submit" disabled={isLoading}>{isLoading ? 'Đang xử lý...' : 'Đăng nhập'}</button>
           </form>
 
           <div className="auth-divider"><span>hoặc</span></div>

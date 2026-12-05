@@ -1,12 +1,15 @@
 import { hasSupabaseConfig, supabase } from './supabase.js';
 import { requireRoles, APP_ROLES } from './authorization_service.js';
 import { mutateClinicProfile } from './clinic_profile_store.js';
+import { defaultOnlineBooking, parseOnlineBooking } from './booking_policy.js';
+import { logAdminEvent } from './admin_audit_service.js';
 
 export const defaultClinic = Object.freeze({
   name: 'MidHealth',
   intro: 'Chăm sóc sức khỏe cùng đội ngũ bác sĩ của phòng khám. Chủ động đặt lịch và theo dõi lịch hẹn của bạn.',
   address: '', phone: '', email: 'cskh@midhealth.vn',
-  logo: '/image_chung/favicon.svg', hours: [], socialLinks: [],
+  logo: '/image_chung/favicon.svg', cover: '', shortDescription: '', type: '', scale: '', website: '',
+  hours: [], socialLinks: [], onlineBooking: defaultOnlineBooking,
   timezone: 'Asia/Ho_Chi_Minh',
   depositPercent: 30,
 });
@@ -15,12 +18,29 @@ export async function getClinic() {
   if (!hasSupabaseConfig) return { ...defaultClinic };
   const { data, error } = await supabase.from('clinic_profile').select('profile').eq('id', true).maybeSingle();
   if (error) {
-    // An existing installation can render the site before applying the additive migration.
+    // An existing installation can render the site before applying the additive schema update.
     if (['42P01', 'PGRST205'].includes(error.code)) return { ...defaultClinic };
     throw error;
   }
-  const { doctorContacts: _doctorContacts, departmentManagement: _departmentManagement, ...publicProfile } = data?.profile || {};
-  return { ...defaultClinic, ...publicProfile, timezone: defaultClinic.timezone };
+  return toPublicClinic(data?.profile);
+}
+
+function toPublicClinic(profile) {
+  const { doctorContacts: _doctorContacts, departmentManagement: _departmentManagement, ...publicProfile } = profile || {};
+  return { ...defaultClinic, ...publicProfile, timezone: defaultClinic.timezone,
+    onlineBooking: parseOnlineBooking(publicProfile.onlineBooking) || defaultOnlineBooking };
+}
+
+function isSafeHttps(value) {
+  try {
+    if (!/^https:\/\//i.test(value)) return false;
+    const url = new URL(value);
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
+  } catch { return false; }
+}
+
+function isSafeClinicImage(value) {
+  return !value || (/^\/[^/\\]/.test(value) && !/[\\\r\n]/.test(value)) || isSafeHttps(value);
 }
 
 export function validWorkingTime(value) {
@@ -59,25 +79,36 @@ export async function saveClinic(firebaseUser, payload = {}) {
   const access = await requireRoles(firebaseUser, [APP_ROLES.ADMIN]);
   if (!access.ok) return access;
   if (!hasSupabaseConfig) return { ok: false, status: 503, data: { message: 'Chưa kết nối dữ liệu phòng khám.' } };
-  const textLimits = { name: 160, intro: 5000, address: 500, phone: 20, email: 254, logo: 500 };
+  const textLimits = { name: 160, intro: 5000, address: 500, phone: 20, email: 254, logo: 500,
+    cover: 500, shortDescription: 200, type: 40, scale: 20, website: 500 };
   for (const [key, max] of Object.entries(textLimits)) {
     if (payload[key] !== undefined && typeof payload[key] !== 'string') return { ok: false, status: 400, data: { message: 'Thông tin phòng khám không hợp lệ.' } };
     if (String(payload[key] || '').trim().length > max) return { ok: false, status: 400, data: { message: 'Thông tin phòng khám vượt quá độ dài cho phép.' } };
   }
   const profile = {};
-  for (const key of Object.keys(textLimits)) profile[key] = String(payload[key] || '').trim();
+  for (const key of Object.keys(textLimits)) {
+    if (payload[key] !== undefined) profile[key] = payload[key].trim();
+  }
   if (!profile.name || (profile.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email))) {
     return { ok: false, status: 400, data: { message: 'Tên phòng khám hoặc email không hợp lệ.' } };
   }
   if (profile.phone && (!/^\+?[\d\s().-]{9,20}$/.test(profile.phone) || !/^\d{9,15}$/.test(profile.phone.replace(/\D/g, '')))) {
     return { ok: false, status: 400, data: { message: 'Số điện thoại phòng khám chưa hợp lệ.' } };
   }
-  if (profile.logo && !/^(\/[^/]|https:\/\/)/.test(profile.logo)) {
-    return { ok: false, status: 400, data: { message: 'Đường dẫn logo không hợp lệ.' } };
+  if (![profile.logo, profile.cover].every(isSafeClinicImage)) {
+    return { ok: false, status: 400, data: { message: 'Đường dẫn logo hoặc ảnh bìa không hợp lệ.' } };
   }
-  if (profile.logo.startsWith('https://')) {
-    try { const url = new URL(profile.logo); if (!url.hostname || url.username || url.password) throw new Error(); }
-    catch { return { ok: false, status: 400, data: { message: 'Đường dẫn logo HTTPS chưa hợp lệ.' } }; }
+  if (profile.website && !isSafeHttps(profile.website)) {
+    return { ok: false, status: 400, data: { message: 'Website phòng khám phải dùng địa chỉ HTTPS hợp lệ.' } };
+  }
+  if ((profile.type && !['multispecialty', 'specialty', 'family', 'other'].includes(profile.type))
+    || (profile.scale && !['small', 'medium', 'large'].includes(profile.scale))) {
+    return { ok: false, status: 400, data: { message: 'Loại hình hoặc quy mô phòng khám chưa hợp lệ.' } };
+  }
+  if (payload.onlineBooking !== undefined) {
+    const validated = parseOnlineBooking(payload.onlineBooking);
+    if (!validated) return { ok: false, status: 400, data: { message: 'Cấu hình đặt lịch trực tuyến chưa hợp lệ.' } };
+    profile.onlineBooking = validated;
   }
   if (!validClinicHours(payload.hours)) {
     return { ok: false, status: 400, data: { message: 'Mỗi ngày chỉ khai báo một lần; các khung giờ không được chồng lấn. Có thể ghi “Nghỉ” hoặc “24/7”; tối đa 14 ngày.' } };
@@ -106,11 +137,22 @@ export async function saveClinic(firebaseUser, payload = {}) {
     return { ok: false, status: 400, data: { message: 'Tỷ lệ cọc phải từ 1% đến 100%.' } };
   }
   profile.depositPercent = depositPercent;
-  const saved = await mutateClinicProfile(current => ({
-    ...profile,
-    ...(current.doctorContacts ? { doctorContacts: current.doctorContacts } : {}),
-    ...(current.departmentManagement ? { departmentManagement: current.departmentManagement } : {}),
-  }));
-  return saved.error ? { ok: false, status: saved.error.code === 'PROFILE_CONFLICT' ? 409 : 503, data: { message: 'Không thể lưu thông tin phòng khám; hãy tải lại và thử lại.' } }
-    : { ok: true, status: 200, data: saved.data.profile };
+  let previous;
+  const saved = await mutateClinicProfile(current => {
+    previous = toPublicClinic(current);
+    return { ...current, ...profile };
+  });
+  if (saved.error) {
+    await logAdminEvent({ actor: firebaseUser, eventType: 'clinic_profile_updated', entityType: 'clinic',
+      message: 'Không thể lưu thông tin phòng khám.', metadata: { outcome: 'failure' } }).catch(() => {});
+    return { ok: false, status: saved.error.code === 'PROFILE_CONFLICT' ? 409 : 503, data: { message: 'Không thể lưu thông tin phòng khám; hãy tải lại và thử lại.' } };
+  }
+  const next = toPublicClinic(saved.data.profile);
+  const fields = Object.keys(profile).filter(key => key !== 'timezone' && JSON.stringify(previous[key]) !== JSON.stringify(next[key]));
+  await logAdminEvent({ actor: firebaseUser, eventType: 'clinic_profile_updated', entityType: 'clinic',
+    message: 'Đã cập nhật thông tin phòng khám.', metadata: {
+      before: Object.fromEntries(fields.map(key => [key, previous[key]])),
+      after: Object.fromEntries(fields.map(key => [key, next[key]])),
+    } }).catch(() => {});
+  return { ok: true, status: 200, data: next };
 }

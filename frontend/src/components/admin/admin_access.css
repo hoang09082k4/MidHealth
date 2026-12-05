@@ -1,0 +1,507 @@
+.site-shell.admin-site-shell:has(.admin-security-login) {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: 0;
+  background: #fff;
+}
+
+.admin-site-shell:has(.admin-security-login) > main {
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  background: #fff;
+}
+
+.admin-site-shell .admin-login-page.admin-security-login {
+  display: grid;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  grid-template-columns: minmax(0, 1.04fr) minmax(380px, .96fr);
+  align-items: stretch;
+  align-content: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: visible;
+  background: #fff;
+}
+
+.admin-site-shell .admin-security-login::before,
+.admin-site-shell .admin-security-login .admin-login-card::before {
+  display: none;
+  content: none;
+}
+
+.admin-site-shell .admin-security-login .admin-login-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(440px, calc(100% - 56px));
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 34px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.admin-auth-brand {
+  width: fit-content;
+  margin-bottom: clamp(28px, 4vh, 44px);
+}
+
+.admin-auth-brand .logo {
+  height: 36px;
+  font-size: 27px;
+}
+
+.admin-auth-brand .logo-word {
+  height: 36px;
+  font-size: 27px;
+}
+
+.admin-site-shell .admin-security-login .admin-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 32px;
+  margin: 0 0 clamp(30px, 5vh, 48px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #60738a;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: none;
+  transition: color 160ms ease;
+}
+
+.admin-site-shell .admin-security-login .admin-back-link:hover {
+  color: #176bdd;
+  text-decoration: none;
+}
+
+.admin-security-login .admin-back-link:focus-visible,
+.admin-security-login .admin-password-toggle:focus-visible,
+.admin-security-login .admin-login-submit:focus-visible,
+.admin-access-page :is(button, a):focus-visible {
+  outline: 3px solid rgba(23, 107, 221, .3);
+  outline-offset: 3px;
+}
+
+.admin-auth-intro {
+  margin-bottom: 28px;
+}
+
+.admin-site-shell .admin-security-login .admin-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 0 15px;
+  padding: 6px 10px;
+  border: 1px solid #dce8f7;
+  border-radius: 999px;
+  background: #f5f9ff;
+  color: #315b8f;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  text-transform: none;
+}
+
+.admin-site-shell .admin-security-login .admin-lock-badge svg { color: #176bdd; }
+
+.admin-site-shell .admin-security-login .admin-login-card h1 {
+  margin: 0 0 10px;
+  color: #102b50;
+  font-size: clamp(30px, 3vw, 38px);
+  font-weight: 750;
+  line-height: 1.18;
+  letter-spacing: -.035em;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-intro > p {
+  max-width: 390px;
+  margin: 0;
+  color: #60738a;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.admin-site-shell .admin-security-login .admin-login-form {
+  display: grid;
+  gap: 19px;
+  margin: 0;
+}
+
+.admin-auth-control {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-control > label {
+  color: #1d3655;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 52px;
+  gap: 11px;
+  padding: 0 13px;
+  border: 1px solid #d5e0ed;
+  border-radius: 9px;
+  background: #fff;
+  color: #8193a9;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-field:focus-within {
+  border-color: #176bdd;
+  box-shadow: 0 0 0 3px rgba(23, 107, 221, .12);
+}
+
+.admin-site-shell .admin-security-login .admin-auth-field.has-error {
+  border-color: #c83f4d;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-field > svg {
+  flex: 0 0 18px;
+  color: #8295ac;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #183153;
+  font-size: 15px;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-field input::placeholder {
+  color: #63758b;
+  opacity: 1;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-field input:focus {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+}
+
+.admin-auth-hint,
+.admin-security-login .field-error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+.admin-auth-hint { color: #63758b; }
+.admin-security-login .field-error { color: #b42335; }
+
+.admin-site-shell .admin-security-login .admin-password-toggle {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  min-height: 34px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: #71839a;
+}
+
+.admin-password-toggle:hover { background: #f2f6fb; color: #176bdd; }
+.admin-password-toggle svg { width: 19px; height: 19px; }
+
+.admin-site-shell .admin-security-login .admin-alert,
+.admin-site-shell .admin-access-page .admin-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid #f2c8cc;
+  border-radius: 8px;
+  background: #fff5f5;
+  color: #a92d3a;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+
+.admin-security-login .admin-alert svg,
+.admin-access-page .admin-alert svg { flex: 0 0 18px; margin-top: 1px; }
+
+.admin-site-shell .admin-security-login .admin-login-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 2px 0 0;
+  padding: 0 18px;
+  border: 1px solid #176bdd;
+  border-radius: 9px;
+  background: #176bdd;
+  box-shadow: 0 5px 12px rgba(23, 107, 221, .16);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.admin-site-shell .admin-security-login .admin-login-submit:not(:disabled):hover {
+  transform: translateY(-1px);
+  background: #125bc3;
+  box-shadow: 0 8px 18px rgba(23, 107, 221, .22);
+}
+
+.admin-site-shell .admin-security-login .admin-login-submit:disabled {
+  border-color: #e0e8f2;
+  background: #edf3fa;
+  box-shadow: none;
+  color: #5c7189;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.admin-site-shell .admin-security-login .admin-login-form[aria-busy="true"] .admin-login-submit:disabled {
+  border-color: #176bdd;
+  background: #176bdd;
+  color: #fff;
+  cursor: wait;
+}
+
+.admin-button-spinner {
+  width: 17px;
+  height: 17px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: admin-spin .7s linear infinite;
+}
+
+.admin-auth-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 22px 0 0;
+  color: #63758b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.admin-auth-footnote svg { flex: 0 0 15px; margin-top: 1px; color: #8192a6; }
+
+.admin-site-shell .admin-security-login .admin-auth-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: clamp(36px, 5vw, 76px) clamp(34px, 6.5vw, 92px);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(145deg, #1458b8 0%, #176bdd 48%, #155bbf 100%);
+  box-shadow: none;
+  color: #fff;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-panel::before,
+.admin-site-shell .admin-security-login .admin-auth-panel::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  width: min(48vw, 660px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.admin-site-shell .admin-security-login .admin-auth-panel::before { top: -34%; right: -30%; }
+.admin-site-shell .admin-security-login .admin-auth-panel::after { top: -22%; right: -24%; width: min(38vw, 520px); border-color: rgba(255, 255, 255, .08); }
+
+.admin-auth-panel-brand,
+.admin-auth-panel-copy,
+.admin-security-login .admin-security-list,
+.admin-auth-panel-footer {
+  position: relative;
+  z-index: 1;
+}
+
+.admin-auth-panel-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: #e8f1ff;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .09em;
+}
+
+.admin-auth-panel-brand > span:first-child {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #ffffff54;
+  border-radius: 9px;
+  background: #ffffff1c;
+  color: #fff;
+}
+
+.admin-auth-panel-brand i { margin: 0 5px; color: #a9c9f5; font-style: normal; }
+
+.admin-auth-panel-copy { max-width: 500px; margin-block: auto; padding-block: 56px; }
+.admin-auth-panel-copy .admin-auth-panel-kicker { margin: 0 0 15px; color: #c7ddff; font-size: 11px; font-weight: 750; letter-spacing: .11em; }
+.admin-site-shell .admin-security-login .admin-auth-panel-copy > strong { display: block; max-width: 470px; margin: 0; color: #fff; font-size: clamp(32px, 3.4vw, 48px); font-weight: 720; line-height: 1.14; letter-spacing: -.035em; }
+.admin-site-shell .admin-security-login .admin-auth-panel-copy > p:last-child { max-width: 440px; margin: 17px 0 0; color: #e1edff; font-size: 15px; line-height: 1.7; }
+
+.admin-site-shell .admin-security-login .admin-security-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  width: min(100%, 500px);
+  margin: 0;
+}
+
+.admin-site-shell .admin-security-login .admin-security-list > div {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 13px;
+  padding: 15px 0;
+  border: 0;
+  border-bottom: 1px solid #ffffff38;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+}
+
+.admin-auth-feature-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #ffffff35;
+  border-radius: 9px;
+  background: #ffffff16;
+  color: #fff;
+}
+
+.admin-auth-panel .admin-security-list strong { display: block; margin: 0; color: #fff; font-size: 14px; font-weight: 650; line-height: 1.4; }
+.admin-auth-panel .admin-security-list small { display: block; margin-top: 3px; color: #d6e7ff; font-size: 12px; line-height: 1.4; }
+
+.admin-auth-panel-footer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 28px;
+  color: #d6e7ff;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.admin-auth-panel-footer > span { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #65dda7; box-shadow: 0 0 0 4px #65dda71e; }
+
+@keyframes admin-spin { to { transform: rotate(360deg); } }
+
+.admin-site-shell:has(.admin-access-page) {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: 0;
+  background: #f4f8fd;
+}
+
+.admin-site-shell:has(.admin-access-page) > main {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  place-items: center;
+  background: #f4f8fd;
+}
+
+.admin-site-shell .admin-access-page {
+  display: block;
+  width: min(540px, 100%);
+  min-height: 0;
+  padding: 28px;
+  background: transparent;
+}
+
+.admin-site-shell .admin-access-page .admin-login-card {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: clamp(28px, 5vw, 44px);
+  border: 1px solid #dce6f2;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 14px 40px rgba(25, 66, 118, .08);
+}
+
+.admin-site-shell .admin-access-page .admin-login-card::before { display: none; }
+.admin-site-shell .admin-access-page .admin-auth-brand { margin-bottom: 28px; }
+.admin-site-shell .admin-access-page .admin-back-link { margin: 0 0 30px; color: #60738a; font-size: 14px; font-weight: 600; text-transform: none; }
+.admin-access-mark { display: grid; width: 46px; height: 46px; place-items: center; margin-bottom: 18px; border: 1px solid #f1dfb8; border-radius: 12px; background: #fff9eb; color: #a36b08; }
+.admin-site-shell .admin-access-page .admin-eyebrow { display: block; margin-bottom: 8px; color: #657b94; font-size: 12px; font-weight: 650; letter-spacing: .01em; text-transform: none; }
+.admin-site-shell .admin-access-page .admin-login-card h1 { margin: 0 0 12px; color: #142b48; font-size: clamp(25px, 4vw, 31px); line-height: 1.2; letter-spacing: -.03em; }
+.admin-site-shell .admin-access-page .admin-login-card > p { margin: 0; color: #60738a; font-size: 14px; line-height: 1.65; }
+.admin-site-shell .admin-access-page .admin-login-card > p strong { color: #28476b; overflow-wrap: anywhere; }
+.admin-site-shell .admin-access-page .admin-alert { margin-top: 18px; }
+.admin-site-shell .admin-access-page .admin-access-actions { display: flex; gap: 10px; margin-top: 24px; }
+.admin-site-shell .admin-access-page .admin-access-actions button { min-height: 44px; padding: 0 15px; border: 1px solid #d6e1ee; border-radius: 8px; background: #fff; color: #31516f; font-size: 13px; font-weight: 650; box-shadow: none; }
+.admin-site-shell .admin-access-page .admin-access-actions button:first-child { border-color: #176bdd; background: #176bdd; color: #fff; }
+.admin-site-shell .admin-access-page .admin-access-actions button:first-child:hover:not(:disabled) { background: #125bc3; }
+.admin-site-shell .admin-access-page .admin-access-actions button:last-child:hover { border-color: #b9cde4; background: #f7faff; color: #176bdd; }
+
+@media (max-width: 900px) {
+  .admin-site-shell .admin-login-page.admin-security-login { grid-template-columns: minmax(0, 1fr); }
+  .admin-site-shell .admin-security-login .admin-login-card { min-height: 100vh; min-height: 100dvh; padding-block: 38px; }
+  .admin-site-shell .admin-security-login .admin-auth-panel { display: none; }
+}
+
+@media (max-width: 600px) {
+  .admin-site-shell .admin-login-page.admin-security-login { display: block; min-height: 100vh; min-height: 100dvh; }
+  .admin-site-shell .admin-security-login .admin-login-card { width: min(440px, calc(100% - 40px)); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 26px 0; }
+  .admin-auth-brand { margin-bottom: 28px; }
+  .admin-site-shell .admin-security-login .admin-back-link { margin-bottom: 32px; }
+  .admin-auth-intro { margin-bottom: 25px; }
+  .admin-site-shell .admin-security-login .admin-login-card h1 { font-size: 30px; }
+  .admin-site-shell .admin-security-login .admin-auth-panel { display: none; }
+  .admin-site-shell .admin-access-page { width: 100%; padding: 16px; }
+  .admin-site-shell .admin-access-page .admin-login-card { padding: 26px 22px; border-radius: 12px; }
+  .admin-site-shell .admin-access-page .admin-access-actions { flex-direction: column; }
+  .admin-site-shell .admin-access-page .admin-access-actions button { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-button-spinner { animation: none; }
+  .admin-site-shell .admin-security-login .admin-login-submit { transition: none; }
+}

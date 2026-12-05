@@ -102,8 +102,10 @@ export async function listDoctorSlots(doctorId, options = {}) {
   const params = new URLSearchParams();
   if (options.fromDate) params.set('from', options.fromDate);
   if (options.days) params.set('days', String(options.days));
+  if (options.appointmentId) params.set('appointmentId', options.appointmentId);
   const query = params.toString() ? `?${params.toString()}` : '';
-  const response = await fetch(`${apiBaseUrl}/api/doctors/${encodeURIComponent(doctorId)}/slots${query}`);
+  const response = await fetch(`${apiBaseUrl}/api/doctors/${encodeURIComponent(doctorId)}/slots${query}`, options.appointmentId
+    ? { headers: await getAuthHeaders(options.user) } : undefined);
   return parseResponse(response, 'Không thể tải khung giờ khám.');
 }
 
@@ -114,6 +116,15 @@ export async function rescheduleAppointment(user, appointmentId, slotId) {
     body: JSON.stringify({ slotId }),
   });
   return parseResponse(response, 'Không thể đổi lịch khám.');
+}
+
+export async function respondAppointmentCoordination(user, appointmentId, proposalId, decision, note = '') {
+  const response = await fetch(`${apiBaseUrl}/api/appointments/${encodeURIComponent(appointmentId)}/coordination-proposals/${encodeURIComponent(proposalId)}`, {
+    method: 'PATCH',
+    headers: await getAuthHeaders(user, { forceRefresh: true }),
+    body: JSON.stringify({ decision, note }),
+  });
+  return parseResponse(response, 'Không thể phản hồi đề xuất đổi lịch.');
 }
 
 export async function listPatientProfiles(user) {

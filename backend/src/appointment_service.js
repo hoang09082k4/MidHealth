@@ -1,6 +1,7 @@
 import { logAdminEvent } from './admin_audit_service.js';
 import { getClinic } from './clinic_service.js';
-import { clinicDateTime, isFutureBooking, resolveConsultationFee, validDate, validateBookingPatient } from './booking_policy.js';
+import { clinicDateTime, isFutureBooking, isOnOrAfterFollowUpDate, onlineBookingTimeError, pausedOnlineBookingMessage, resolveConsultationFee, validDate, validateBookingPatient } from './booking_policy.js';
+import { bookingRuleError, bookingRuleRows, runOnlineBooking } from './online_booking_service.js';
 import nodemailer from 'nodemailer';
 import { claimWalkInPatientProfile, linkPatientProfileToAppUser, upsertAppUser } from './account_service.js';
 import { config } from './config.js';
@@ -10,6 +11,14 @@ import { calculateAppointmentPrice } from './pricing.js';
 
 function clean(value) {
   return typeof value === 'string' ? value.trim() : value;
+}
+
+function isCanonicalSchemaMissing(error) {
+  return ['PGRST202', 'PGRST204', 'PGRST205', '42P01', '42703'].includes(error?.code);
+}
+
+function canonicalSchemaRequiredMessage() {
+  return 'Cơ sở dữ liệu chưa có đầy đủ luồng tái khám hiện tại. Hãy áp dụng supabase/schema.sql rồi thử lại.';
 }
 
 function normalizeEmail(email = '') {
@@ -431,10 +440,11 @@ export async function saveMedicalProfile(firebaseUser, payload = {}) {
     const profileId = isUuid(profile.id) ? profile.id : null;
     const query = supabase.from('patient_medical_profiles');
     const { data, error } = profileId
-      ? await query.update(row).eq('id', profileId).eq('owner_profile_id', owner.id).select().single()
+      ? await query.update(row).eq('id', profileId).eq('owner_profile_id', owner.id).select().maybeSingle()
       : await query.insert(row).select().single();
 
     if (error) throw error;
+    if (!data) return { ok: false, status: 404, data: { message: 'Không tìm thấy hồ sơ bệnh nhân trong tài khoản của bạn.' } };
 
     if (Array.isArray(profile.guardians)) {
       await supabase.from('patient_guardians').delete().eq('patient_medical_profile_id', data.id);
@@ -523,6 +533,19 @@ export async function listDoctorSlots(doctorId, options = {}) {
     }
 
     if (options.fromDate && !validDate(options.fromDate)) return { ok: false, status: 400, data: { message: 'Ngày bắt đầu không hợp lệ.' } };
+    const policy = options.internal ? null : (await getClinic()).onlineBooking;
+    if (policy && !policy.enabled) return { ok: false, status: 409, data: { message: pausedOnlineBookingMessage } };
+    let exceptId = null;
+    if (policy && options.appointmentId) {
+      if (!isUuid(options.appointmentId)) return { ok: false, status: 400, data: { message: 'Mã lịch khám không hợp lệ.' } };
+      const owner = options.user ? await findOwnerProfile(options.user) : null;
+      if (!owner) return { ok: false, status: 403, data: { message: 'Bạn cần đăng nhập để đổi lịch.' } };
+      const result = await supabase.from('appointments').select('id')
+        .eq('id', options.appointmentId).eq('doctor_id', doctorId).eq('owner_profile_id', owner.id).maybeSingle();
+      if (result.error) throw result.error;
+      if (!result.data) return { ok: false, status: 404, data: { message: 'Không tìm thấy lịch khám của bạn.' } };
+      exceptId = result.data.id;
+    }
     const fromDate = options.fromDate || todayDateValue();
     const days = Math.min(Math.max(Number(options.days) || 7, 1), 14);
     const endDate = (() => {
@@ -534,16 +557,27 @@ export async function listDoctorSlots(doctorId, options = {}) {
     const { data: activeDoctor, error: doctorError } = await supabase.from('doctors').select('id, unavailable_from, unavailable_to').eq('id', doctorId).eq('clinic_owned', true).eq('is_active', true).maybeSingle();
     if (doctorError) throw doctorError;
     if (!activeDoctor) return { ok: false, status: 404, data: { message: 'Bác sĩ hiện không nhận đặt lịch.' } };
+    const { data: emergencyLeaves, error: leaveError } = await supabase.from('doctor_leave_requests')
+      .select('start_date,end_date').eq('doctor_id', doctorId).eq('leave_type', 'emergency').eq('status', 'pending')
+      .lte('start_date', endDate).gte('end_date', fromDate);
+    if (leaveError) throw leaveError;
+    const blockedByEmergencyLeave = date => (emergencyLeaves || []).some(leave => date >= leave.start_date && date <= leave.end_date);
     const data = (await fetchDoctorSlotRows(
       doctorId,
       fromDate,
       endDate,
       'id, doctor_id, slot_date, start_time, end_time, capacity, booked_count, is_active',
-    )).filter((slot) => slot.is_active && (!activeDoctor.unavailable_from || slot.slot_date < activeDoctor.unavailable_from || slot.slot_date > activeDoctor.unavailable_to));
+    )).filter((slot) => slot.is_active
+      && !blockedByEmergencyLeave(slot.slot_date)
+      && (!activeDoctor.unavailable_from || slot.slot_date < activeDoctor.unavailable_from || slot.slot_date > activeDoctor.unavailable_to));
 
+    const rules = policy && data.length ? await bookingRuleRows(policy, doctorId, fromDate, endDate, exceptId) : null;
+    const now = new Date();
     const uniqueSlots = new Map();
     (data || [])
-      .filter((slot) => isFutureSlotTime(slot.slot_date, slot.start_time))
+      .filter((slot) => policy
+        ? !onlineBookingTimeError(policy, slot.slot_date, String(slot.start_time).slice(0, 8), now)
+        : isFutureSlotTime(slot.slot_date, slot.start_time))
       .forEach((slot) => {
         const key = `${slot.slot_date}|${formatTime(slot.start_time)}`;
         if (!uniqueSlots.has(key)) uniqueSlots.set(key, slot);
@@ -563,7 +597,7 @@ export async function listDoctorSlots(doctorId, options = {}) {
           session: formatTime(slot.start_time) < '12:00' ? 'morning' : 'afternoon',
           capacity: slot.capacity,
           bookedCount: slot.booked_count,
-          status: slot.booked_count >= slot.capacity ? 'full' : 'available',
+          status: slot.booked_count >= slot.capacity || (rules && bookingRuleError(policy, slot, rules.get(slot.slot_date))) ? 'full' : 'available',
         })),
     };
   } catch (error) {
@@ -727,6 +761,7 @@ export function mapAppointmentResponse(appointment, ticket, input = {}) {
     delayNote: appointment.delay_note || '',
     clinicianAbsent: Boolean(appointment.clinician_absent),
     rescheduledAt: appointment.rescheduled_at || null,
+    coordinationProposal: input.coordinationProposal || null,
     visitResult: appointment.appointment_clinical_notes ? {
       clinicianName: appointment.appointment_clinical_notes.clinician_name,
       summary: appointment.appointment_clinical_notes.summary,
@@ -739,6 +774,9 @@ export function mapAppointmentResponse(appointment, ticket, input = {}) {
       enteredAt: appointment.appointment_clinical_notes.entered_at,
     } : null,
     followUpFromAppointmentId: appointment.follow_up_from_appointment_id || null,
+    prescriptionStatus: appointment.doctor_prescription_orders?.prescription_status
+      || (appointment.prescription_items?.length ? 'prescribed' : 'pending'),
+    prescriptionDecisionNote: appointment.doctor_prescription_orders?.decision_note || '',
     specialtyResults: (appointment.clinical_encounters || [])
       .filter(encounter => encounter.status === 'completed')
       .map(encounter => {
@@ -787,6 +825,7 @@ export async function createAppointment(firebaseUser, payload = {}) {
       return { ok: false, status: 400, data: { message: 'Bác sĩ hoặc khung giờ khám không hợp lệ.' } };
     }
     const clinic = await getClinic();
+    if (!clinic.onlineBooking.enabled) return { ok: false, status: 409, data: { message: pausedOnlineBookingMessage } };
     payload = { ...payload, doctorName: doctor.full_name, facilityName: clinic.name, hospitalName: clinic.name, address: clinic.address, clinicPhone: clinic.phone };
     const patientError = validateBookingPatient(patient);
     if (patientError) return { ok: false, status: 400, data: { message: patientError } };
@@ -850,6 +889,15 @@ export async function createAppointment(firebaseUser, payload = {}) {
         .select('follow_up_date,follow_up_purpose,follow_up_instructions').eq('appointment_id', previous.id).maybeSingle();
       if (recommendationError) throw recommendationError;
       if (!recommendation?.follow_up_date) return { ok: false, status: 409, data: { message: 'Lần khám trước chưa có chỉ định tái khám được lưu cấu trúc.' } };
+      if (!isOnOrAfterFollowUpDate(appointmentDate, recommendation.follow_up_date)) {
+        return { ok: false, status: 409, data: { message: `Ngày tái khám phải từ ${toDisplayDate(recommendation.follow_up_date)} trở đi theo dặn dò của bác sĩ.` } };
+      }
+      const { data: existingFollowUp, error: existingFollowUpError } = await supabase.from('appointments').select('id,appointment_date,status')
+        .eq('follow_up_from_appointment_id', previous.id).eq('owner_profile_id', owner.id)
+        .eq('patient_medical_profile_id', patient.id).in('status', ['pending', 'confirmed', 'completed'])
+        .order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (existingFollowUpError) throw existingFollowUpError;
+      if (existingFollowUp) return { ok: false, status: 409, data: { message: `Lần khám này đã có lịch tái khám ${toDisplayDate(existingFollowUp.appointment_date)}. Vui lòng xem lịch trong Tài khoản > Lịch khám để thanh toán hoặc đổi lịch.` } };
     }
     let appointmentSlot = null;
     if (doctor?.id) {
@@ -925,16 +973,27 @@ export async function createAppointment(firebaseUser, payload = {}) {
       insurance_discount: price.insuranceDiscount,
       final_amount: price.finalAmount,
       payment_status: price.finalAmount > 0 ? 'unpaid' : 'paid',
+      demo_data_batch_id: process.env.MIDHEALTH_DEMO_LOCAL === '1' && isUuid(payload.demoDataBatchId)
+        ? payload.demoDataBatchId : null,
     };
 
-    const { data: booking, error: bookingError } = await supabase.rpc('create_clinic_booking', { booking: appointmentRow });
+    const { data: booking, error: bookingError, ruleMessage } = await runOnlineBooking({
+      slot: appointmentSlot, rpc: 'create_clinic_web_booking', legacyRpc: 'create_clinic_booking', params: { booking: appointmentRow },
+    });
+    if (ruleMessage) return { ok: false, status: 409, data: { message: ruleMessage } };
     if (bookingError) {
       const duplicatePatient = bookingError.message === 'Patient already booked this slot';
       const slotConflict = bookingError.message === 'Slot is unavailable';
-      const bookingConflict = bookingError.code === 'P0001' || duplicatePatient;
+      const activeFollowUp = bookingError.message === 'A follow-up appointment is already linked';
+      const earlyFollowUp = bookingError.message === 'Follow-up appointment must be on or after the recommended date';
+      const bookingConflict = bookingError.code === 'P0001' || duplicatePatient || activeFollowUp || earlyFollowUp;
       return { ok: false, status: bookingConflict ? 409 : 503,
         data: { message: duplicatePatient
           ? 'Hồ sơ bệnh nhân này đã có lịch ở khung giờ đã chọn.'
+          : activeFollowUp
+            ? 'Lần khám trước đã có lịch tái khám được tạo hoặc hoàn tất. Vui lòng xem Tài khoản > Lịch khám.'
+            : earlyFollowUp
+              ? 'Ngày tái khám phải từ ngày bác sĩ đã đề nghị trở đi.'
           : slotConflict
             ? 'Khung giờ vừa hết chỗ. Vui lòng chọn khung giờ khác.'
             : bookingConflict
@@ -966,7 +1025,7 @@ export async function createAppointment(firebaseUser, payload = {}) {
       }),
     };
   } catch (error) {
-    return { ok: false, status: error.status || 500, data: { message: error.message } };
+    return { ok: false, status: error.status || (isCanonicalSchemaMissing(error) ? 503 : 500), data: { message: isCanonicalSchemaMissing(error) ? canonicalSchemaRequiredMessage() : error.message } };
   }
 }
 
@@ -1016,7 +1075,7 @@ export async function listAppointments(firebaseUser) {
               'id,appointment_id,medicine_name,dosage,frequency,duration,quantity',
             ));
           }
-          // Older installations may not have applied the Word workflow migration yet.
+          // Older installations may not have the latest additions from the canonical schema yet.
           if (prescriptionError && !['PGRST205', '42P01'].includes(prescriptionError.code)) throw prescriptionError;
           if (prescriptionError) break;
           for (const item of items || []) {
@@ -1029,6 +1088,55 @@ export async function listAppointments(firebaseUser) {
         }
       }
       for (const appointment of appointments) appointment.prescription_items = byAppointment.get(appointment.id) || [];
+
+      const ordersByAppointment = new Map();
+      for (let offset = 0; offset < appointments.length; offset += 100) {
+        const appointmentIds = appointments.slice(offset, offset + 100).map(appointment => appointment.id);
+        const { data: orders, error: orderError } = await supabase.from('doctor_prescription_orders')
+          .select('appointment_id,prescription_status,decision_note')
+          .in('appointment_id', appointmentIds);
+        if (orderError && !isCanonicalSchemaMissing(orderError)) throw orderError;
+        for (const order of orders || []) ordersByAppointment.set(order.appointment_id, order);
+      }
+      for (const appointment of appointments) {
+        appointment.doctor_prescription_orders = ordersByAppointment.get(appointment.id) || null;
+      }
+
+      const proposalByAppointment = new Map();
+      for (let offset = 0; offset < appointments.length; offset += 100) {
+        const appointmentIds = appointments.slice(offset, offset + 100).map(appointment => appointment.id);
+        const { data: proposals, error: proposalError } = await supabase.from('doctor_appointment_reschedule_proposals')
+          .select('id,appointment_id,encounter_id,target_slot_id,reason,created_at,status')
+          .in('appointment_id', appointmentIds).eq('status', 'pending').order('created_at', { ascending: false });
+        if (proposalError && !isCanonicalSchemaMissing(proposalError)) throw proposalError;
+        for (const proposal of proposals || []) {
+          if (!proposalByAppointment.has(proposal.appointment_id)) proposalByAppointment.set(proposal.appointment_id, proposal);
+        }
+      }
+      const proposals = [...proposalByAppointment.values()];
+      if (proposals.length) {
+        const targetSlotIds = [...new Set(proposals.map(proposal => proposal.target_slot_id))];
+        const { data: targetSlots, error: slotError } = await supabase.from('appointment_slots')
+          .select('id,doctor_id,slot_date,start_time,end_time').in('id', targetSlotIds);
+        if (slotError) throw slotError;
+        const targetDoctorIds = [...new Set((targetSlots || []).map(slot => slot.doctor_id))];
+        const { data: targetDoctors, error: doctorError } = targetDoctorIds.length
+          ? await supabase.from('doctors').select('id,full_name').in('id', targetDoctorIds)
+          : { data: [], error: null };
+        if (doctorError) throw doctorError;
+        const slotsById = new Map((targetSlots || []).map(slot => [slot.id, slot]));
+        const doctorsById = new Map((targetDoctors || []).map(doctor => [doctor.id, doctor]));
+        for (const appointment of appointments) {
+          const proposal = proposalByAppointment.get(appointment.id);
+          if (!proposal) continue;
+          const slot = slotsById.get(proposal.target_slot_id);
+          const doctor = slot && doctorsById.get(slot.doctor_id);
+          appointment.coordination_proposal = {
+            ...proposal,
+            target_slot: slot ? { ...slot, doctor_name: doctor?.full_name || 'Bác sĩ' } : null,
+          };
+        }
+      }
     }
 
     return {
@@ -1037,6 +1145,7 @@ export async function listAppointments(firebaseUser) {
       data: appointments.map((appointment) => mapAppointmentResponse(
         appointment,
         Array.isArray(appointment.queue_tickets) ? appointment.queue_tickets[0] : appointment.queue_tickets,
+        { coordinationProposal: appointment.coordination_proposal || null },
       )),
     };
   } catch (error) {
@@ -1073,23 +1182,100 @@ export async function reschedulePatientAppointment(firebaseUser, appointmentId, 
   try {
     const owner = await findOwnerProfile(firebaseUser);
     if (!owner) return { ok: false, status: 403, data: { message: 'Không tìm thấy tài khoản bệnh nhân.' } };
-    const { data: appointment, error: lookupError } = await supabase.from('appointments')
-      .select('id,owner_profile_id,status,payment_status,checked_in_at')
+    let lookup = await supabase.from('appointments')
+      .select('id,owner_profile_id,patient_medical_profile_id,status,payment_status,checked_in_at,follow_up_from_appointment_id')
       .eq('id', appointmentId).eq('owner_profile_id', owner.id).maybeSingle();
+    if (isCanonicalSchemaMissing(lookup.error)) {
+      lookup = await supabase.from('appointments')
+        .select('id,owner_profile_id,patient_medical_profile_id,status,payment_status,checked_in_at')
+        .eq('id', appointmentId).eq('owner_profile_id', owner.id).maybeSingle();
+    }
+    const { data: appointment, error: lookupError } = lookup;
     if (lookupError) throw lookupError;
     if (!appointment) return { ok: false, status: 404, data: { message: 'Không tìm thấy lịch khám trong tài khoản của bạn.' } };
     if (!['pending', 'confirmed'].includes(appointment.status) || appointment.checked_in_at) return { ok: false, status: 409, data: { message: 'Lịch này không còn được phép đổi giờ. Vui lòng liên hệ phòng khám.' } };
     if (appointment.payment_status === 'pending') return { ok: false, status: 409, data: { message: 'Thanh toán đang được đối soát; vui lòng chờ kết quả hoặc liên hệ phòng khám trước khi đổi lịch.' } };
-    const { data, error } = await supabase.rpc('reschedule_clinic_appointment', {
-      appointment_id_value: appointmentId, new_slot_id_value: slotId,
+    const { data: targetSlot, error: targetSlotError } = await supabase.from('appointment_slots')
+      .select('id,doctor_id,slot_date,start_time').eq('id', slotId).maybeSingle();
+    if (targetSlotError) throw targetSlotError;
+    if (!targetSlot) return { ok: false, status: 409, data: { message: 'Khung giờ mới không còn khả dụng.' } };
+    if (appointment.follow_up_from_appointment_id) {
+      const { data: source, error: sourceError } = await supabase.from('appointments').select('id')
+        .eq('id', appointment.follow_up_from_appointment_id).eq('owner_profile_id', owner.id)
+        .eq('patient_medical_profile_id', appointment.patient_medical_profile_id).eq('status', 'completed').maybeSingle();
+      if (sourceError) throw sourceError;
+      if (!source) return { ok: false, status: 409, data: { message: 'Không tìm thấy lần khám gốc để xác minh ngày tái khám. Vui lòng liên hệ phòng khám.' } };
+      const { data: recommendation, error: recommendationError } = await supabase.from('appointment_clinical_notes')
+        .select('follow_up_date').eq('appointment_id', source.id).maybeSingle();
+      if (recommendationError) throw recommendationError;
+      if (!recommendation?.follow_up_date) return { ok: false, status: 409, data: { message: 'Lần khám gốc không còn chỉ định tái khám hợp lệ. Vui lòng liên hệ phòng khám.' } };
+      if (!isOnOrAfterFollowUpDate(targetSlot.slot_date, recommendation.follow_up_date)) {
+        return { ok: false, status: 409, data: { message: `Lịch tái khám chỉ có thể đổi sang ngày ${toDisplayDate(recommendation.follow_up_date)} trở đi.` } };
+      }
+    }
+    const { data, error, ruleMessage } = await runOnlineBooking({
+      slot: targetSlot, exceptId: appointmentId, rpc: 'reschedule_clinic_web_appointment', legacyRpc: 'reschedule_clinic_appointment',
+      params: { appointment_id_value: appointmentId, new_slot_id_value: slotId },
     });
+    if (ruleMessage) return { ok: false, status: 409, data: { message: ruleMessage } };
     if (error) return { ok: false, status: 409, data: { message: error.message === 'New slot is unavailable'
       ? 'Khung giờ vừa hết chỗ hoặc bác sĩ không nhận khám. Vui lòng tải lại lịch và chọn khung giờ khác.'
+      : error.message === 'Follow-up appointment must be on or after the recommended date'
+        ? 'Lịch tái khám chỉ có thể đổi sang ngày bác sĩ đã đề nghị trở đi.'
       : 'Không thể đổi lịch này. Vui lòng tải lại hoặc liên hệ phòng khám.' } };
     const updated = Array.isArray(data) ? data[0] : data;
     if (!updated) return { ok: false, status: 409, data: { message: 'Lịch không còn khả dụng để đổi.' } };
     try { await logAdminEvent({ actor: firebaseUser, actorRole: 'patient', eventType: 'appointment_rescheduled_by_patient', entityType: 'appointment', entityId: appointmentId,
       message: 'Bệnh nhân tự đổi khung giờ khám.', metadata: { appointmentDate: updated.appointment_date } }); } catch { /* Audit must not undo a completed reschedule. */ }
     return { ok: true, status: 200, data: updated };
-  } catch (error) { return { ok: false, status: 500, data: { message: error.message || 'Không thể đổi lịch khám.' } }; }
+  } catch (error) { return { ok: false, status: isCanonicalSchemaMissing(error) ? 503 : 500, data: { message: isCanonicalSchemaMissing(error) ? canonicalSchemaRequiredMessage() : error.message || 'Không thể đổi lịch khám.' } }; }
+}
+
+export async function respondAppointmentRescheduleProposal(firebaseUser, appointmentId, proposalId, payload = {}) {
+  const ready = await requireSupabase(); if (!ready.ok) return ready;
+  if (!isUuid(appointmentId) || !isUuid(proposalId)) return { ok: false, status: 400, data: { message: 'Mã lịch hoặc đề xuất không hợp lệ.' } };
+  const decision = String(payload.decision || '');
+  const note = typeof payload.note === 'string' ? payload.note.trim() : '';
+  if (!['accepted', 'declined'].includes(decision) || note.length > 500 || (decision === 'declined' && note.length > 0 && note.length < 5)) {
+    return { ok: false, status: 400, data: { message: 'Lựa chọn phản hồi hoặc ghi chú chưa hợp lệ.' } };
+  }
+  const firebaseUid = clean(firebaseUser?.localId || firebaseUser?.uid);
+  if (!firebaseUid) return { ok: false, status: 401, data: { message: 'Vui lòng đăng nhập lại để xác nhận đề xuất.' } };
+  try {
+    const owner = await findOwnerProfile(firebaseUser);
+    if (!owner?.id) return { ok: false, status: 403, data: { message: 'Không tìm thấy hồ sơ bệnh nhân để xác nhận đề xuất.' } };
+    const proposalLookup = await supabase.from('doctor_appointment_reschedule_proposals')
+      .select('id,appointment_id,owner_profile_id,status').eq('id', proposalId).maybeSingle();
+    if (proposalLookup.error) throw proposalLookup.error;
+    if (!proposalLookup.data || proposalLookup.data.appointment_id !== appointmentId) {
+      return { ok: false, status: 404, data: { message: 'Không tìm thấy đề xuất cho lịch khám này.' } };
+    }
+    if (proposalLookup.data.owner_profile_id !== owner.id) {
+      return { ok: false, status: 403, data: { message: 'Đề xuất không thuộc tài khoản bệnh nhân này.' } };
+    }
+    const { data, error } = await supabase.rpc('respond_doctor_appointment_reschedule_proposal', {
+      actor_firebase_uid_value: firebaseUid, proposal_id_value: proposalId,
+      decision_value: decision, note_value: note,
+    });
+    if (error) {
+      const status = error.message?.includes('outside this patient account') ? 403
+        : error.message?.includes('no longer pending') || error.message?.includes('changed') || error.message?.includes('reconciled')
+          || error.message?.includes('unavailable') || error.message?.includes('same specialty') || error.message?.includes('full') ? 409 : 400;
+      const messages = {
+        'Target slot is unavailable': 'Khung giờ đề xuất vừa hết chỗ. Vui lòng liên hệ phòng khám để chọn phương án khác.',
+        'New slot is unavailable': 'Khung giờ đề xuất vừa hết chỗ. Vui lòng liên hệ phòng khám để chọn phương án khác.',
+        'Appointment payment is being reconciled': 'Thanh toán đang được đối soát nên chưa thể đổi lịch. Vui lòng liên hệ phòng khám.',
+        'Appointment or leave request changed; ask the clinic to send a new proposal': 'Lịch hoặc yêu cầu nghỉ đã thay đổi. Vui lòng liên hệ phòng khám để nhận đề xuất mới.',
+      };
+      return { ok: false, status, data: { message: messages[error.message] || 'Không thể xử lý đề xuất. Vui lòng làm mới lịch khám hoặc liên hệ phòng khám.' } };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || row.appointment_id !== appointmentId) return { ok: false, status: 404, data: { message: 'Không tìm thấy đề xuất cho lịch khám này.' } };
+    try { await logAdminEvent({ actor: firebaseUser, actorRole: 'patient', eventType: `appointment_reschedule_proposal_${decision}`, entityType: 'appointment', entityId: appointmentId,
+      message: decision === 'accepted' ? 'Bệnh nhân xác nhận đổi lịch theo đề xuất của trưởng khoa.' : 'Bệnh nhân từ chối đề xuất đổi lịch của trưởng khoa.', metadata: { proposalId } }); }
+    catch { /* Keep an accepted reschedule even if an audit sink is unavailable. */ }
+    return { ok: true, status: 200, data: row };
+  } catch (error) {
+    return { ok: false, status: isCanonicalSchemaMissing(error) ? 503 : 500, data: { message: isCanonicalSchemaMissing(error) ? canonicalSchemaRequiredMessage() : 'Không thể xử lý đề xuất đổi lịch.' } };
+  }
 }

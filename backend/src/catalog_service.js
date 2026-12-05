@@ -1,7 +1,7 @@
 import { hasSupabaseConfig, supabase } from './supabase.js';
 import { getClinic, defaultClinic } from './clinic_service.js';
 import { specialtyBasePrice } from './pricing.js';
-import { clinicDateTime, isFutureBooking } from './booking_policy.js';
+import { clinicDateTime, onlineBookingTimeError, pausedOnlineBookingMessage } from './booking_policy.js';
 import { doctors as demoDoctors, specialties as demoSpecialties } from '../scripts/catalog_seed_data.js';
 
 const imageName = (value = '') => value.replace(/^\/(?:image_doctor|images_chuyen_khoa)\//, '');
@@ -31,7 +31,7 @@ export async function getCatalog() {
       const today = clinicDateTime().date;
       const horizon = new Date(`${today}T00:00:00Z`);
       // Keep doctors bookable throughout the six-month schedule published by the clinic.
-      horizon.setUTCDate(horizon.getUTCDate() + 190);
+      horizon.setUTCDate(horizon.getUTCDate() + (clinic.onlineBooking.maxAdvanceDays ?? 190));
       const slotHorizon = horizon.toISOString().slice(0, 10);
       const [doctorResult, specialtyResult, profileResult] = await Promise.all([
         // Clinic-owned active doctor profiles are the live clinic roster.
@@ -44,7 +44,8 @@ export async function getCatalog() {
       specialties = (specialtyResult.data || []).map(item => ({ id: item.id, slug: item.slug, name: item.name, consultationFee: Number(item.consultation_fee), image: imageName(item.image_url || (item.slug === 'kham-tong-quat' ? '/images_chuyen_khoa/Noitongquat.webp' : '')) }));
       if (!specialties.length) return { ok: true, status: 200, data: emptyClinicCatalog(clinic,
         'Danh mục chuyên khoa thật hiện chưa có dữ liệu trong hệ thống. Danh sách đang hiển thị chỉ để tham khảo; vui lòng khôi phục danh mục trước khi mở đặt lịch.') };
-      const bookableDoctorIds = await fetchBookableDoctorIds(doctorResult.data || [], today, slotHorizon);
+      const bookableDoctorIds = clinic.onlineBooking.enabled
+        ? await fetchBookableDoctorIds(doctorResult.data || [], today, slotHorizon, clinic.onlineBooking) : new Set();
       const specialtyNames = new Map(specialties.map(item => [item.id, item.name]));
       const doctorContacts = profileResult.error ? {} : profileResult.data?.profile?.doctorContacts || {};
       const publicText = value => typeof value === 'string' ? value.trim() : '';
@@ -66,7 +67,8 @@ export async function getCatalog() {
     }
     doctors.sort((a, b) => (a.homepageOrder ?? 100) - (b.homepageOrder ?? 100));
     return { ok: true, status: 200, data: { clinic, doctors, specialties,
-      services: specialties.map(item => ({ ...item, specialtyId: item.id, fee: item.consultationFee })), source: 'database', bookingAvailable: true } };
+      services: specialties.map(item => ({ ...item, specialtyId: item.id, fee: item.consultationFee })), source: 'database',
+      bookingAvailable: clinic.onlineBooking.enabled, ...(clinic.onlineBooking.enabled ? {} : { notice: pausedOnlineBookingMessage }) } };
   } catch (error) {
     const networkCode = String(`${error?.message || ''}\n${error?.details || ''}`)
       .match(/\b(?:ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN)\b/)?.[0] || '';
@@ -78,8 +80,9 @@ export async function getCatalog() {
   }
 }
 
-async function fetchBookableDoctorIds(doctors, fromDate, toDate) {
+async function fetchBookableDoctorIds(doctors, fromDate, toDate, policy) {
   const pageSize = 1000;
+  const now = new Date();
   const results = await Promise.all(doctors.map(async doctor => {
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await supabase.from('appointment_slots')
@@ -89,7 +92,7 @@ async function fetchBookableDoctorIds(doctors, fromDate, toDate) {
         .order('slot_date').order('start_time').range(offset, offset + pageSize - 1);
       if (error) throw error;
       if ((data || []).some(slot => slot.booked_count < slot.capacity
-        && isFutureBooking(slot.slot_date, slot.start_time)
+        && !onlineBookingTimeError(policy, slot.slot_date, String(slot.start_time).slice(0, 8), now)
         && (!doctor.unavailable_from || slot.slot_date < doctor.unavailable_from || slot.slot_date > doctor.unavailable_to))) {
         return doctor.id;
       }
