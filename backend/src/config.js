@@ -8,7 +8,7 @@ const envPaths = [
   path.resolve(process.cwd(), '..', 'backend', '.env'),
 ];
 
-envPaths.filter(() => process.env.NODE_ENV !== 'test').filter((envPath, index) => envPaths.indexOf(envPath) === index && fs.existsSync(envPath)).forEach((envPath) => {
+envPaths.filter(() => process.env.NODE_ENV !== 'test' && process.env.MIDHEALTH_DEMO_LOCAL !== '1').filter((envPath, index) => envPaths.indexOf(envPath) === index && fs.existsSync(envPath)).forEach((envPath) => {
   const envFile = fs.readFileSync(envPath, 'utf8');
 
   envFile.split('\n').forEach((line) => {
