@@ -11,6 +11,7 @@ export function getApiBaseUrl() {
 
   if (typeof window !== 'undefined') {
     const { hostname, origin } = window.location;
+    if (import.meta.env.PROD && !envBaseUrl) return origin;
     if (isLocalHostname(hostname) && window.location.port === '4000') return origin;
 
     // The production Node server serves the frontend and API on one origin.

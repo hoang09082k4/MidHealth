@@ -5,6 +5,7 @@ Set-Location -LiteralPath $projectRoot
 $dockerCommand = Get-Command docker -ErrorAction SilentlyContinue
 if (-not $dockerCommand) {
   $dockerCliCandidates = @(
+    (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\resources\bin\docker.exe'),
     'C:\Program Files\Docker\Docker\resources\bin\docker.exe',
     'C:\Program Files (x86)\Docker\Docker\resources\bin\docker.exe'
   )

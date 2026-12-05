@@ -9,7 +9,7 @@ RUN npm ci
 
 COPY frontend ./frontend
 COPY shared ./shared
-ARG VITE_API_BASE_URL=http://localhost:4001
+ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build --prefix frontend
 

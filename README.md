@@ -40,7 +40,9 @@ Muốn chạy backend MidHealth với database đang mở trong Studio, chạy `
 
 ## Chạy bằng Docker Desktop trên Windows
 
-Cài Docker Desktop một lần và bảo đảm `backend/.env` đã có cấu hình dịch vụ cùng đường dẫn `GOOGLE_APPLICATION_CREDENTIALS` trỏ tới file Firebase service account. Sau đó nhấp đúp `start-midhealth.bat`: script mở Docker Desktop nếu cần, build/chạy container và mở website tại `http://localhost:4001`. Lần đầu sẽ mất thêm thời gian để tải image Node và build ứng dụng. Nhấp đúp `stop-midhealth.bat` để dừng.
+Cài Docker Desktop và bảo đảm `backend/.env` đã có cấu hình dịch vụ cùng đường dẫn `GOOGLE_APPLICATION_CREDENTIALS` trỏ tới file Firebase service account. Trên Windows, thêm dòng `127.0.0.1 midhealth.clinic` vào file hosts (`C:\Windows\System32\drivers\etc\hosts`) để tên `midhealth.clinic` trỏ về máy này.
+
+Nhấp đúp `start-midhealth.bat` để build ứng dụng và mở `http://midhealth.clinic/`. Docker chỉ mở cổng 80 trên `127.0.0.1` nên website chỉ truy cập được trên máy này. Nhấp đúp `stop-midhealth.bat` để dừng. Đăng nhập Google qua Firebase cần địa chỉ của website nằm trong danh sách Authorized domains.
 
 Container tự khởi động lại cùng Docker Desktop nhờ `restart: unless-stopped`. Website và API chạy chung trong một container; dữ liệu vẫn dùng Supabase, Firebase và các dịch vụ đã cấu hình trong `backend/.env`, không tạo database mới hay nhúng secret vào image. Có thể xem trạng thái bằng `docker compose ps` và log bằng `docker compose logs -f midhealth` từ thư mục dự án.
 

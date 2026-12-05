@@ -1,10 +1,12 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
+$siteUrl = 'http://midhealth.clinic'
 
 $dockerCommand = Get-Command docker -ErrorAction SilentlyContinue
 if (-not $dockerCommand) {
   $dockerCliCandidates = @(
+    (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\resources\bin\docker.exe'),
     'C:\Program Files\Docker\Docker\resources\bin\docker.exe',
     'C:\Program Files (x86)\Docker\Docker\resources\bin\docker.exe'
   )
@@ -19,6 +21,7 @@ if (-not $dockerCommand) {
 }
 
 $desktopCandidates = @(
+  (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe'),
   'C:\Program Files\Docker\Docker\Docker Desktop.exe',
   'C:\Program Files (x86)\Docker\Docker\Docker Desktop.exe'
 )
@@ -56,15 +59,17 @@ if (-not $dockerReady) {
   if (-not $desktopPath) {
     throw 'Docker Engine is stopped and Docker Desktop could not be found.'
   }
-  Start-Process -FilePath $desktopPath
+  Start-Process -FilePath $desktopPath -WindowStyle Hidden
   Write-Host 'Waiting for Docker Desktop to start...'
   for ($attempt = 0; $attempt -lt 60; $attempt++) {
     Start-Sleep -Seconds 2
-    & docker info *> $null
-    if ($LASTEXITCODE -eq 0) {
-      $dockerReady = $true
-      break
-    }
+    try {
+      & docker info *> $null
+      if ($LASTEXITCODE -eq 0) {
+        $dockerReady = $true
+        break
+      }
+    } catch { }
   }
 }
 
@@ -72,27 +77,31 @@ if (-not $dockerReady) {
   throw 'Docker Desktop is not ready. Wait for it to show Running, then try again.'
 }
 
-Write-Host 'Building and starting the MidHealth container...'
-& docker compose -f compose.yaml up -d --build
+Write-Host 'Building and starting MidHealth...'
+& docker compose -f compose.yaml up -d --build --wait --wait-timeout 120
 if ($LASTEXITCODE -ne 0) {
-  throw 'Could not start the MidHealth container. Review the Docker error above.'
+  throw 'Could not start MidHealth. Review the Docker error above.'
 }
 
 Write-Host 'Waiting for the website to respond...'
 $siteReady = $false
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
   try {
-    $response = Invoke-WebRequest -Uri 'http://localhost:4001/api/health' -TimeoutSec 2 -UseBasicParsing
-    if ($response.StatusCode -eq 200) {
+    $response = Invoke-WebRequest -Uri "$siteUrl/api/health" -TimeoutSec 2 -UseBasicParsing
+    $health = $response.Content | ConvertFrom-Json
+    if ($response.StatusCode -eq 200 -and $health.service -eq 'midhealth-backend' -and $health.scheduleProposalsApi -ge 2) {
       $siteReady = $true
       break
     }
-  } catch { }
+    $healthError = 'The server is using an older schedule proposal API. Check which service is listening at the site URL.'
+  } catch {
+    $healthError = $_.Exception.Message
+  }
   Start-Sleep -Seconds 2
 }
 if (-not $siteReady) {
-  throw 'Container started but the website did not respond at http://localhost:4001. Check logs with docker compose logs midhealth.'
+  throw "Could not reach $siteUrl. $healthError Check logs with docker compose logs midhealth."
 }
 
-Write-Host 'MidHealth is running at http://localhost:4001'
-Start-Process 'http://localhost:4001'
+Write-Host "MidHealth is running at $siteUrl"
+Start-Process $siteUrl

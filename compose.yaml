@@ -3,8 +3,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        VITE_API_BASE_URL: http://localhost:4001
     image: midhealth:local
     container_name: midhealth-app
     restart: unless-stopped
@@ -16,11 +14,11 @@ services:
     environment:
       NODE_ENV: development
       PORT: "4000"
-      FRONTEND_URL: http://localhost:4001
-      ALLOWED_ORIGINS: http://localhost:4001,http://127.0.0.1:4001
+      FRONTEND_URL: http://midhealth.clinic
+      ALLOWED_ORIGINS: http://midhealth.clinic
       PAYPAL_MODE: sandbox
-      PAYPAL_RETURN_URL: http://localhost:4001/api/payments/paypal/return
-      PAYPAL_CANCEL_URL: http://localhost:4001/api/payments/paypal/cancel
+      PAYPAL_RETURN_URL: http://midhealth.clinic/api/payments/paypal/return
+      PAYPAL_CANCEL_URL: http://midhealth.clinic/api/payments/paypal/cancel
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase-admin.json
     volumes:
       - type: bind
@@ -28,13 +26,13 @@ services:
         target: /run/secrets/firebase-admin.json
         read_only: true
     ports:
-      - "4001:4000"
+      - "127.0.0.1:80:4000"
     healthcheck:
       test:
         - CMD
         - node
         - -e
-        - fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+        - fetch('http://127.0.0.1:4000/api/health').then(r=>r.json()).then(health=>process.exit(health.status==='ok'&&health.scheduleProposalsApi>=2?0:1)).catch(()=>process.exit(1))
       interval: 30s
       timeout: 5s
       retries: 3
