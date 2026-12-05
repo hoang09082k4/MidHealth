@@ -1,0 +1,156 @@
+.personal-care-header { margin-bottom: 14px; gap: 13px; }
+.personal-care-nav { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--personal-border); }
+.doctor-main-content .personal-care-nav button { min-height: 40px; border-color: transparent; border-bottom: 2px solid transparent; border-radius: 7px 7px 0 0; color: var(--mh-text); background: transparent; font-size: 13px; }
+.doctor-main-content .personal-care-nav button[aria-current="page"] { border-color: #dce8f8; border-bottom-color: var(--personal-blue); color: var(--personal-blue); background: #edf5ff; }
+
+.personal-schedule-layout, .personal-schedule-column, .personal-schedule-metrics {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.personal-schedule-layout { grid-template-columns: minmax(0, 1.75fr) minmax(250px, 1fr); align-items: start; }
+.personal-schedule-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.personal-schedule-metrics > div { display: flex; align-items: flex-start; gap: 8px; padding: 10px; }
+.personal-schedule-metrics strong { display: block; color: var(--personal-blue); font-size: 24px; line-height: 1.2; }
+.personal-schedule-metrics small { display: block; color: var(--personal-muted); font-size: 11px; }
+.personal-schedule-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 12px; }
+.personal-schedule-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.personal-schedule-legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--session-bg); }
+.personal-screen [data-session="morning"] { --session-bg: #e0f5e8; --session-text: #176844; }
+.personal-screen [data-session="afternoon"] { --session-bg: #e3efff; --session-text: #1255ad; }
+.personal-screen [data-session="closed"] { --session-bg: #edf0f5; --session-text: #475775; }
+.doctor-main .personal-range-label { margin: -5px 0 12px; color: var(--personal-muted); font-size: 12px; }
+.personal-screen table.personal-calendar-week { width: 100%; min-width: 650px; table-layout: fixed; }
+.personal-calendar-week th:first-child { width: 83px; }
+.personal-screen .personal-calendar-week td { padding: 5px 4px; vertical-align: top; }
+.personal-screen .personal-calendar-week thead th { padding: 4px; text-align: center; }
+.personal-screen .personal-calendar-week td:nth-child(2) { min-width: 0; }
+.personal-calendar-week th[data-today] { background: #dfedff; }
+.doctor-main-content .personal-calendar-week thead button { display: grid; width: 100%; min-height: 37px; gap: 1px; padding: 3px; border-color: transparent; background: transparent; }
+.personal-calendar-week thead small { color: var(--personal-muted); font-size: 11px; font-weight: 500; }
+.personal-slot-stack { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; scrollbar-width: thin; }
+.doctor-main-content .personal-screen button.personal-slot-chip {
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  align-content: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 5px;
+  border-color: transparent;
+  color: var(--session-text);
+  background: var(--session-bg);
+  font-size: 11px;
+}
+.doctor-main-content .personal-screen button.personal-slot-chip:hover:enabled,
+.doctor-main-content .personal-screen button.personal-slot-chip[aria-pressed="true"] { border-color: #4b92ec; background: var(--session-bg); }
+.personal-slot-chip small { display: inline-flex; align-items: center; gap: 3px; color: inherit; font-size: 10px; white-space: nowrap; }
+.personal-slot-chip small svg { width: 12px; height: 12px; }
+.personal-no-slot { display: grid; min-height: 68px; place-items: center; border-radius: 5px; color: var(--personal-muted); background: #f5f7fa; }
+.personal-slot-day { display: grid; grid-template-columns: repeat(auto-fit, minmax(122px, 1fr)); gap: 6px; }
+.personal-slot-detail dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.personal-slot-detail dt, .personal-exam-context dt { color: var(--personal-muted); }
+.personal-slot-detail dt, .personal-slot-detail dd { margin: 0; font-size: 13px; }
+.personal-slot-detail dd { margin-top: 3px; font-weight: 650; }
+.personal-calendar-scroll { overflow-x: auto; border: 1px solid var(--personal-border); border-radius: 8px; }
+.personal-calendar-month { display: grid; grid-template-columns: repeat(7, minmax(72px, 1fr)); min-width: 504px; }
+.personal-calendar-month > strong { padding: 7px; text-align: center; background: #eef4fa; font-size: 12px; }
+.doctor-main-content .personal-calendar-month > button { display: grid; align-content: start; justify-items: start; gap: 4px; min-height: 58px; padding: 6px; border-top: 0; border-left: 0; border-radius: 0; }
+.doctor-main-content .personal-calendar-month > button[data-today] { background: #e7f1ff; }
+.personal-calendar-month > button small { color: var(--personal-muted); }
+.personal-schedule-feed { display: grid; margin: 0; padding: 0; list-style: none; }
+.personal-schedule-feed li + li { border-top: 1px solid #e8eff7; }
+.doctor-main-content .personal-schedule-feed button { width: 100%; justify-content: flex-start; gap: 8px; padding: 7px 1px; border: 0; color: var(--mh-text); text-align: left; }
+.personal-schedule-feed button > span:not(.personal-badge):not(.personal-schedule-day) { flex: 1; min-width: 0; }
+.personal-schedule-feed small { display: block; margin-top: 3px; color: var(--personal-muted); font-size: 11px; font-weight: 500; }
+.personal-schedule-day { flex: 0 0 42px; padding: 4px; border-radius: 5px; background: #e9f2fd; color: var(--personal-blue); text-align: center; }
+
+.personal-exam-layout { display: grid; grid-template-columns: minmax(215px, .9fr) minmax(0, 2.04fr) minmax(235px, 1fr); align-items: start; gap: 14px; }
+.personal-exam-page { scroll-margin-top: 76px; }
+.personal-exam-center { min-width: 0; }
+.doctor-main-content .personal-exam-page .personal-heading-actions > button { min-height: 42px; padding-inline: 12px; }
+.personal-exam-layout .personal-exam-context { padding: 12px; }
+.personal-exam-context > header { min-height: 26px; margin: 0 0 8px; }
+.personal-exam-layout .doctor-appointment-card { width: 100%; min-width: 0; padding: 12px; }
+.personal-exam-center .doctor-workspace-list { min-width: 0; margin-top: 0; }
+.personal-exam-center .doctor-workspace-list[hidden] { display: none; }
+.personal-exam-layout .personal-exam-queue { padding: 10px 6px 6px; }
+.personal-exam-queue > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 0 6px 8px; }
+.doctor-main .personal-exam-queue h2 { gap: 6px; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.personal-exam-queue h2 svg { width: 18px; height: 18px; }
+.personal-exam-queue .personal-count { min-width: 23px; line-height: 1.4; text-align: center; }
+.personal-queue-tools { display: flex; align-items: center; gap: 4px; }
+.doctor-main-content .personal-exam-queue .personal-queue-tools button { min-width: 30px; min-height: 32px; padding: 0; }
+.personal-exam-queue ul { display: grid; gap: 4px; max-height: min(67vh, 650px); margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.personal-exam-queue .personal-search { min-width: 0; height: 33px; margin: 0 6px 7px; }
+.doctor-page .doctor-main-content .personal-exam-queue .personal-search input { font-size: var(--mh-font-helper); font-weight: 400; line-height: 1.4; }
+.personal-exam-queue .personal-empty { padding: 10px 8px 12px; }
+.doctor-main-content .personal-exam-queue li + li { border-top: 1px solid #edf0f6; }
+.doctor-main-content .personal-exam-queue li button { width: 100%; min-height: 65px; justify-content: flex-start; gap: 7px; padding: 6px; border-color: transparent; border-radius: 9px; text-align: left; color: var(--mh-text); }
+.doctor-main-content .personal-exam-queue li button[aria-pressed="true"] { border-color: var(--personal-border); background: var(--mh-primary-subtle); }
+.personal-queue-number { display: grid; flex: 0 0 20px; height: 20px; place-items: center; border-radius: 50%; background: #f1f4f9; font-size: 12px; }
+.personal-exam-queue button[aria-pressed="true"] .personal-queue-number { color: var(--personal-blue); background: #e2eeff; }
+.personal-exam-queue .personal-avatar { flex-basis: 30px; height: 30px; color: var(--personal-blue); }
+.personal-queue-patient { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.personal-exam-queue small, .personal-exam-name small { display: block; margin-top: 3px; color: var(--personal-muted); font-size: 12px; font-weight: 500; }
+.personal-queue-status { display: grid; justify-items: end; gap: 4px; }
+.personal-queue-status > small { color: var(--mh-text); font-weight: 650; }
+.personal-exam-name { display: flex; align-items: center; gap: 11px; font-size: 16px; }
+.personal-exam-name .personal-avatar { flex-basis: 58px; height: 58px; color: var(--personal-blue); }
+.personal-exam-name .personal-avatar svg { width: 27px; height: 27px; }
+.doctor-main .personal-exam-context h3 { display: flex; align-items: center; gap: 5px; margin: 0; padding-top: 9px; border-top: 1px solid var(--personal-border); font-size: 14px; }
+.personal-exam-context h3 svg { width: 15px; height: 15px; color: var(--personal-blue); }
+.personal-exam-context dl { display: grid; gap: 7px; margin: 9px 0; font-size: 12px; }
+.personal-exam-context dl > div { display: grid; grid-template-columns: minmax(82px, .66fr) minmax(0, 1.34fr); gap: 5px; }
+.personal-exam-context dt { display: flex; align-items: flex-start; gap: 6px; }
+.personal-exam-context dt svg { width: 15px; height: 15px; }
+.personal-exam-context dd { margin: 0; overflow-wrap: anywhere; }
+.personal-exam-alerts { display: grid; justify-items: start; gap: 4px; margin: 6px 0 10px; }
+.doctor-main .personal-exam-alerts p { margin: 0; overflow-wrap: anywhere; font-size: 12px; }
+.doctor-main .personal-exam-alerts .personal-exam-alert { display: flex; align-items: flex-start; gap: 6px; padding: 5px 7px; border-radius: 7px; background: var(--tone-bg); color: var(--tone-color); }
+.personal-exam-alert svg { width: 15px; height: 15px; }
+.personal-referral-list { display: grid; gap: 6px; padding: 0; margin: 8px 0; list-style: none; }
+.personal-referral-list li { display: grid; justify-items: start; gap: 4px; padding: 7px 9px; border: 1px solid var(--personal-border); border-radius: 8px; font-size: var(--mh-font-helper); }
+.personal-referral-list small { color: var(--personal-muted); }
+.personal-exam-context ol { margin-top: 5px; }
+.personal-exam-context .personal-timeline li { border-radius: 7px; }
+.personal-exam-context .personal-timeline li[data-state="active"] { box-shadow: inset 3px 0 var(--personal-blue); }
+.doctor-page .doctor-modal.personal-inline-visit {
+  position: static;
+  display: block;
+  padding: 0;
+  background: transparent;
+}
+.doctor-page .doctor-modal.personal-inline-visit > form {
+  display: grid;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--personal-border);
+  border-radius: 12px;
+  overflow: visible;
+  box-shadow: 0 2px 6px #183e6611;
+}
+.doctor-page .doctor-modal.personal-inline-visit .doctor-clinical-actions { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: 9px 0; }
+.personal-inline-visit .doctor-clinical-step-nav { position: sticky; top: 0; z-index: 1; background: #fff; }
+.personal-inline-visit .doctor-visit-context { display: none; }
+.personal-inline-visit h2:focus { outline: 0; }
+.personal-inline-visit :is(fieldset, label) { min-width: 0; scroll-margin-block-start: 60px; }
+.personal-inline-visit .doctor-visit-guidance { margin: 0; }
+.personal-guidance-fold summary { cursor: pointer; font-size: 13px; font-weight: 650; }
+
+@container (max-width: 1030px) {
+  .personal-exam-layout { grid-template-columns: minmax(205px, .75fr) minmax(0, 2fr); }
+  .personal-exam-context { grid-column: 2; }
+}
+@container (max-width: 815px) {
+  .personal-schedule-layout { grid-template-columns: 1fr; }
+}
+@container (max-width: 650px) {
+  .personal-exam-layout { grid-template-columns: 1fr; }
+  .personal-exam-context { grid-column: auto; }
+  .personal-exam-queue ul { max-height: 190px; overflow-y: auto; }
+}
+

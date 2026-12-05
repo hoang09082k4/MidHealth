@@ -2,12 +2,16 @@ import { getAdminSchedule, saveAdminSlot, updateAdminSlot, updateAdminUnavailabi
   getDoctorScheduleProposals, submitDoctorScheduleProposal, reviewDoctorScheduleProposal } from './admin_schedule_service.js';
 import { getSchedulePlanCalendar, getSchedulePlanDetail, previewSchedulePlan, saveSchedulePlan } from './doctor_schedule_plan_service.js';
 import { createDoctorAccount } from './doctor_account_service.js';
-import { getDoctorWorkspace, getDoctorReport, updateDoctorProfile, completeDoctorVisit, appendClinicalNoteAddendum, acceptClinicEncounter, recordSpecialtyExam, saveSpecialtyExamDetails, updatePatientHealthProfileFromEncounter, getDoctorReferralSlots, getDoctorSchedule, saveDoctorSlot, changeDoctorSlot, getDepartmentDoctors, getDoctorClinicalCatalog, addDoctorClinicalCatalogItem, updateDoctorClinicalCatalogItem, archiveDoctorClinicalCatalogItem } from './doctor_service.js';
+import { getDoctorWorkspace, getDoctorPrescriptionWorkspace, saveDoctorPrescription, recordDoctorNoPrescription, getDoctorReport, getDoctorDashboard, getDoctorNotifications, markDoctorNotificationRead, markAllDoctorNotificationsRead, getDoctorPatientHistory, getDoctorPersonalProfile, updateDoctorProfile, completeDoctorVisit, appendClinicalNoteAddendum, acceptClinicEncounter, recordSpecialtyExam, saveSpecialtyExamDetails, updatePatientHealthProfileFromEncounter, getDoctorReferralSlots, getDoctorSchedule, saveDoctorSlot, changeDoctorSlot, getDepartmentDoctors, getDoctorClinicalCatalog } from './doctor_service.js';
+import { getDoctorPatientRecords } from './doctor_service.js';
+import { getDepartmentAppointments, getDepartmentCalendar, getDepartmentDirectory, getDepartmentOverview, getDepartmentReport, getPersonalDoctorWorklist } from './doctor_service.js';
 import { getClinic, saveClinic } from './clinic_service.js';
 import { listStaffAppointments, checkInByCode, listCounterPatients, listCounterSlots, createCounterBooking, createPatientAtCounter, updatePatientAtCounter } from './staff_service.js';
 import { createStaffAccount } from './staff_account_service.js';
 import { getClinicActivityReport } from './clinic_report_service.js';
-import { getDepartmentOperations, createDepartmentTask, updateDepartmentTask } from './department_operations_service.js';
+import { getDoctorLeaveRequests, getDoctorLeaveImpact, createDoctorLeaveRequest, resubmitDoctorLeaveRequest, reviewDoctorLeaveRequest, withdrawDoctorLeaveRequest,
+  getDoctorLeaveRescheduleAlternatives, createDoctorLeaveRescheduleProposal,
+  getDoctorLeaveReferralRescheduleAlternatives, createDoctorLeaveReferralRescheduleProposal } from './doctor_leave_service.js';
 import { getClinicCatalogAdmin, saveClinicCatalogEntry, uploadClinicCatalogImage } from './clinic_catalog_service.js';
 import http from 'node:http';
 import { fileURLToPath, URL } from 'node:url';
@@ -596,29 +600,125 @@ async function routeRequest(request, response) {
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
-  if (url.pathname === '/api/doctor/clinical-catalog' && request.method === 'POST') {
-    try {
-      const result = await addDoctorClinicalCatalogItem(await getUserFromRequest(request), await readBody(request));
-      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Không thể thêm mục danh mục.' }); }
+  if (url.pathname === '/api/doctor/clinical-catalog' && request.method !== 'GET') {
+    if (!await getUserFromRequest(request)) { sendJson(response, 401, { message: 'Vui lòng đăng nhập.' }); return; }
+    sendJson(response, 403, { message: 'Danh mục thuốc chỉ dùng để tra cứu khi kê đơn; bác sĩ và trưởng khoa không được quản lý danh mục.' });
     return;
   }
-  const doctorCatalogArchiveMatch = url.pathname.match(/^\/api\/doctor\/clinical-catalog\/([^/]+)$/);
-  if (doctorCatalogArchiveMatch && request.method === 'PATCH') {
+  if (url.pathname === '/api/doctor/prescriptions' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    const result = await getDoctorPrescriptionWorkspace(user, url.searchParams.get('date'), url.searchParams.get('page') || 1, url.searchParams.get('search') || '');
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (/^\/api\/doctor\/prescriptions\/[0-9a-f-]+$/i.test(url.pathname) && request.method === 'PUT') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     try {
-      const user = await getUserFromRequest(request);
-      const payload = await readBody(request);
-      const result = payload.isActive === false
-        ? await archiveDoctorClinicalCatalogItem(user, decodeURIComponent(doctorCatalogArchiveMatch[1]))
-        : await updateDoctorClinicalCatalogItem(user, decodeURIComponent(doctorCatalogArchiveMatch[1]), payload);
+      const appointmentId = url.pathname.split('/')[4];
+      const result = await saveDoctorPrescription(user, appointmentId, await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Không thể cập nhật mục danh mục.' }); }
+    } catch { sendJson(response, 400, { message: 'Đơn thuốc không hợp lệ.' }); }
+    return;
+  }
+  if (/^\/api\/doctor\/prescriptions\/[0-9a-f-]+\/no-medication$/i.test(url.pathname) && request.method === 'POST') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    try {
+      const appointmentId = url.pathname.split('/')[4];
+      const result = await recordDoctorNoPrescription(user, appointmentId, await readBody(request));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Quyết định thuốc không hợp lệ.' }); }
+    return;
+  }
+  if (/^\/api\/doctor\/clinical-catalog\/[^/]+$/.test(url.pathname)) {
+    if (!await getUserFromRequest(request)) { sendJson(response, 401, { message: 'Vui lòng đăng nhập.' }); return; }
+    sendJson(response, 403, { message: 'Bác sĩ và trưởng khoa chỉ được tra cứu thuốc trong lượt khám, không được quản lý danh mục.' });
     return;
   }
   if (url.pathname === '/api/doctor/workspace' && request.method === 'GET') {
     const user = await getUserFromRequest(request);
     if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
-    const result = await getDoctorWorkspace(user, url.searchParams.get('date'), url.searchParams.get('page') || 1, url.searchParams.get('status') || '', url.searchParams.get('search') || '');
+    const result = await getDoctorWorkspace(user, url.searchParams.get('date'), url.searchParams.get('page') || 1, url.searchParams.get('status') || '', url.searchParams.get('search') || '', url.searchParams.get('doctorId') || '', url.searchParams.get('appointmentId') || '');
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/patient-records' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    const result = await getDoctorPatientRecords(user, Object.fromEntries(url.searchParams));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/worklist' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    const result = await getPersonalDoctorWorklist(user, url.searchParams.get('from'), url.searchParams.get('to'), url.searchParams.get('schedule') === '1');
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/dashboard' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    const result = await getDoctorDashboard(user, url.searchParams.get('date'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/department/overview' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập.' }); return; }
+    const result = await getDepartmentOverview(user, url.searchParams.get('days'), url.searchParams.get('weekStart'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/department/directory' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập.' }); return; }
+    const result = await getDepartmentDirectory(user);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/department/report' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập Trưởng khoa.' }); return; }
+    const result = await getDepartmentReport(user, url.searchParams.get('from'), url.searchParams.get('to'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/department/appointments' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập Trưởng khoa.' }); return; }
+    const result = await getDepartmentAppointments(user, url.searchParams);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/department/calendar' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập.' }); return; }
+    const result = await getDepartmentCalendar(user, url.searchParams.get('from'), url.searchParams.get('to'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/notifications' && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    const result = await getDoctorNotifications(user, url.searchParams.get('page') || 1);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/notifications/read-all' && request.method === 'POST') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    const result = await markAllDoctorNotificationsRead(user);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (/^\/api\/doctor\/notifications\/[0-9a-f-]+\/read$/i.test(url.pathname) && request.method === 'POST') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    const notificationId = url.pathname.split('/')[4];
+    const result = await markDoctorNotificationRead(user, notificationId);
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
@@ -626,6 +726,11 @@ async function routeRequest(request, response) {
     const user = await getUserFromRequest(request);
     if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
     const result = await getDoctorReport(user, url.searchParams.get('from'), url.searchParams.get('to'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (url.pathname === '/api/doctor/profile' && request.method === 'GET') {
+    const result = await getDoctorPersonalProfile(await getUserFromRequest(request));
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
@@ -656,6 +761,14 @@ async function routeRequest(request, response) {
     } catch { sendJson(response, 400, { message: 'Kết quả khám không hợp lệ.' }); }
     return;
   }
+  if (/^\/api\/doctor\/appointments\/[0-9a-f-]+\/history$/i.test(url.pathname) && request.method === 'GET') {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bác sĩ.' }); return; }
+    const appointmentId = url.pathname.split('/')[4];
+    const result = await getDoctorPatientHistory(user, appointmentId, url.searchParams.get('offset') || 0);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
   if (/^\/api\/doctor\/appointments\/[^/]+\/addenda$/.test(url.pathname) && request.method === 'POST') {
     const user = await getUserFromRequest(request);
     if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập trưởng khoa.' }); return; }
@@ -684,11 +797,11 @@ async function routeRequest(request, response) {
     return;
   }
   if (/^\/api\/doctor\/encounters\/[^/]+\/result-details$/.test(url.pathname) && request.method === 'POST') {
-    const user = await authenticateRequest(request);
+    const user = await getUserFromRequest(request);
     if (!user) return sendJson(response, 401, { message: 'Vui lòng đăng nhập lại.' });
     try {
       const result = await saveSpecialtyExamDetails(user, url.pathname.split('/')[4], await readBody(request));
-      return sendServiceResult(response, result);
+      return sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch (error) { return sendJson(response, 500, { message: 'Không thể lưu chi tiết kết quả khám.' }); }
   }
   if (/^\/api\/doctor\/encounters\/[^/]+\/patient-health-profile$/.test(url.pathname) && request.method === 'POST') {
@@ -711,7 +824,7 @@ async function routeRequest(request, response) {
   if (url.pathname === '/api/doctor/department-doctors' && request.method === 'GET') {
     const user = await getUserFromRequest(request);
     if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập.' }); return; }
-    const result = await getDepartmentDoctors(user);
+    const result = await getDepartmentDoctors(user, url.searchParams.get('date'));
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
@@ -749,23 +862,78 @@ async function routeRequest(request, response) {
     }
     return;
   }
-  if (url.pathname === '/api/doctor/department/tasks' && request.method === 'GET') {
-    const result = await getDepartmentOperations(await getUserFromRequest(request));
+  if (url.pathname === '/api/doctor/leave-requests' && request.method === 'GET') {
+    const result = await getDoctorLeaveRequests(await getUserFromRequest(request), {
+      from: url.searchParams.get('from'), to: url.searchParams.get('to'),
+      requestId: url.searchParams.get('requestId'), summary: url.searchParams.get('summary') === '1',
+      includeImpact: url.searchParams.get('impact') !== '0',
+    });
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
-  if (url.pathname === '/api/doctor/department/tasks' && request.method === 'POST') {
+  if (url.pathname === '/api/doctor/leave-requests' && request.method === 'POST') {
     try {
-      const result = await createDepartmentTask(await getUserFromRequest(request), await readBody(request));
+      const result = await createDoctorLeaveRequest(await getUserFromRequest(request), await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Thông tin công việc không hợp lệ.' }); }
+    } catch { sendJson(response, 400, { message: 'Không thể gửi yêu cầu nghỉ phép.' }); }
     return;
   }
-  if (/^\/api\/doctor\/department\/tasks\/[0-9a-f-]+$/i.test(url.pathname) && request.method === 'PATCH') {
+  if (url.pathname === '/api/doctor/leave-impact' && request.method === 'GET') {
+    const result = await getDoctorLeaveImpact(await getUserFromRequest(request), url.searchParams.get('from'), url.searchParams.get('to'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  const leaveAlternativeMatch = url.pathname.match(/^\/api\/doctor\/leave-requests\/([0-9a-f-]+)\/alternatives$/i);
+  if (leaveAlternativeMatch && request.method === 'GET') {
+    const result = await getDoctorLeaveRescheduleAlternatives(await getUserFromRequest(request), leaveAlternativeMatch[1], url.searchParams.get('appointmentId'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  const leaveCoordinationMatch = url.pathname.match(/^\/api\/doctor\/leave-requests\/([0-9a-f-]+)\/reschedule-proposals$/i);
+  if (leaveCoordinationMatch && request.method === 'POST') {
     try {
-      const result = await updateDepartmentTask(await getUserFromRequest(request), url.pathname.split('/').pop(), await readBody(request));
+      const result = await createDoctorLeaveRescheduleProposal(await getUserFromRequest(request), leaveCoordinationMatch[1], await readBody(request));
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Không thể cập nhật trạng thái công việc.' }); }
+    } catch { sendJson(response, 400, { message: 'Không thể gửi đề xuất đổi lịch.' }); }
+    return;
+  }
+  const leaveReferralAlternativesMatch = url.pathname.match(/^\/api\/doctor\/leave-requests\/([0-9a-f-]+)\/referral-alternatives$/i);
+  if (leaveReferralAlternativesMatch && request.method === 'GET') {
+    const result = await getDoctorLeaveReferralRescheduleAlternatives(await getUserFromRequest(request), leaveReferralAlternativesMatch[1], url.searchParams.get('encounterId'));
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  const leaveReferralCoordinationMatch = url.pathname.match(/^\/api\/doctor\/leave-requests\/([0-9a-f-]+)\/referral-reschedule-proposals$/i);
+  if (leaveReferralCoordinationMatch && request.method === 'POST') {
+    try {
+      const result = await createDoctorLeaveReferralRescheduleProposal(await getUserFromRequest(request), leaveReferralCoordinationMatch[1], await readBody(request));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Không thể gửi đề xuất điều phối lượt chuyển khoa.' }); }
+    return;
+  }
+  const leaveRequestMatch = url.pathname.match(/^\/api\/doctor\/leave-requests\/([0-9a-f-]+)(?:\/(resubmit))?$/i);
+  if (leaveRequestMatch && !leaveRequestMatch[2] && request.method === 'PATCH') {
+    try {
+      const payload = await readBody(request);
+      const user = await getUserFromRequest(request);
+      const result = payload.action === 'withdraw'
+        ? await withdrawDoctorLeaveRequest(user, leaveRequestMatch[1])
+        : await reviewDoctorLeaveRequest(user, leaveRequestMatch[1], payload);
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Không thể cập nhật yêu cầu nghỉ phép.' }); }
+    return;
+  }
+  if (leaveRequestMatch && leaveRequestMatch[2] === 'resubmit' && request.method === 'POST') {
+    try {
+      const result = await resubmitDoctorLeaveRequest(await getUserFromRequest(request), leaveRequestMatch[1], await readBody(request));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Không thể gửi lại yêu cầu nghỉ phép.' }); }
+    return;
+  }
+  if (/^\/api\/doctor\/department\/tasks(?:\/[^/]+)?$/.test(url.pathname)) {
+    const user = await getUserFromRequest(request);
+    if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập.' }); return; }
+    sendJson(response, 410, { message: 'Phân hệ bàn giao công việc độc lập đã dừng. Yêu cầu điều phối được xử lý từ lịch làm việc và lịch hẹn liên quan.' });
     return;
   }
   if (doctorSlotMatch && ['GET', 'POST', 'PATCH'].includes(request.method)) {

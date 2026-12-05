@@ -4,10 +4,12 @@ import { clinicDateTime, validDate } from './booking_policy.js';
 import { logAdminEvent } from './admin_audit_service.js';
 import { mutateClinicProfile } from './clinic_profile_store.js';
 import { supabase } from './supabase.js';
+import { notifyDepartmentHeads, notifyDoctorProfile } from './doctor_notification_service.js';
 
 const fail = (message, status = 400) => ({ ok: false, status, data: { message } });
 const ok = data => ({ ok: true, status: 200, data });
 const statuses = new Set(['open', 'in_progress', 'blocked', 'done']);
+const statusLabels = { open: 'Chưa bắt đầu', in_progress: 'Đang xử lý', blocked: 'Cần hỗ trợ', done: 'Hoàn tất' };
 const categories = new Set(['coordination', 'handoff', 'quality', 'safety', 'complaint']);
 const priorities = new Set(['low', 'normal', 'high', 'urgent']);
 
@@ -95,6 +97,13 @@ export async function createDepartmentTask(user, payload = {}) {
     ? fail('Khoa đã đạt giới hạn 250 công việc đang lưu.', 409)
     : { ok: true, tasks: [task, ...tasks], data: task });
   if (!saved.ok) return saved;
+  const notification = await notifyDoctorProfile(assigneeId, {
+    event_type: 'department_task_assigned', event_key: `department_task_assigned:${task.id}`,
+    title: 'Trưởng khoa giao công việc mới',
+    message: `Bạn được giao công việc “${title}”, hạn xử lý ${dueDate}.`,
+    task_id: task.id, metadata: { specialtyId: context.data.head.specialty_id, priority, category },
+  });
+  if (!notification.ok) console.error('Could not notify the assigned doctor about a department task:', notification.error?.message || notification.error);
   await logAdminEvent({ actor: user, actorRole: 'head', eventType: 'department_task.created', entityType: 'department_task', entityId: task.id, message: 'Trưởng khoa tạo công việc điều phối.', metadata: { specialtyId: context.data.head.specialty_id, category, priority, assigneeId } });
   return saved;
 }
@@ -107,16 +116,35 @@ export async function updateDepartmentTask(user, taskId, payload = {}) {
   if (!statuses.has(status)) return fail('Trạng thái công việc không hợp lệ.');
   const actor = context.data.account.full_name || context.data.account.email || 'Trưởng khoa';
   const now = new Date().toISOString();
+  let previousStatus = '';
   const saved = await mutateTasks(tasks => {
     const index = tasks.findIndex(item => item.id === taskId && item.specialtyId === context.data.head.specialty_id);
     if (index < 0) return fail('Không tìm thấy công việc.', 404);
     if (context.data.account.role !== APP_ROLES.HEAD && tasks[index].assigneeId !== context.data.head.id) return fail('Chỉ có thể cập nhật công việc được giao cho bạn.', 403);
+    previousStatus = tasks[index].status;
     const task = { ...tasks[index], status, updatedAt: now,
       history: [...(tasks[index].history || []), { status, at: now, by: actor }].slice(-30) };
     const next = [...tasks]; next[index] = task;
     return { ok: true, tasks: next, data: task };
   });
   if (!saved.ok) return saved;
+  if (previousStatus !== status) {
+    const task = saved.data;
+    const notification = context.data.account.role === APP_ROLES.HEAD
+      ? await notifyDoctorProfile(task.assigneeId, {
+        event_type: 'department_task_updated', event_key: `department_task_updated:${taskId}:${now}`,
+        title: 'Trưởng khoa cập nhật công việc',
+        message: `Công việc “${task.title}” được chuyển sang trạng thái ${statusLabels[status]}.`,
+        task_id: task.id, metadata: { specialtyId: context.data.head.specialty_id, status },
+      })
+      : await notifyDepartmentHeads(context.data.head.specialty_id, {
+        event_type: 'department_task_updated', event_key: `department_task_updated:${taskId}:${now}`,
+        title: 'Bác sĩ cập nhật tiến độ công việc',
+        message: `${actor} cập nhật “${task.title}” sang trạng thái ${statusLabels[status]}.`,
+        task_id: task.id, metadata: { specialtyId: context.data.head.specialty_id, status },
+      });
+    if (!notification.ok) console.error('Could not notify the team about a department task update:', notification.error?.message || notification.error);
+  }
   await logAdminEvent({ actor: user, actorRole: context.data.account.role, eventType: 'department_task.status_changed', entityType: 'department_task', entityId: taskId, message: 'Cập nhật trạng thái công việc của khoa.', metadata: { specialtyId: context.data.head.specialty_id, status } });
   return saved;
 }

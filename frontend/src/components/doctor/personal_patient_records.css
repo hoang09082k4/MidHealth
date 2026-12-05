@@ -1,0 +1,119 @@
+.personal-record-filters {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(90px, .8fr)) minmax(136px, 1.2fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.doctor-page .personal-record-filters > label { min-width: 0; color: var(--mh-text-secondary); font-size: var(--mh-font-caption); }
+.personal-record-filters > label:not(.personal-search) { display: grid; align-content: start; gap: 3px; }
+.personal-record-filters .personal-search { min-height: 38px; }
+.doctor-page .doctor-main-content .personal-record-filters .personal-search input { font-size: var(--mh-font-helper); }
+.doctor-page .doctor-main-content .personal-record-filters select { width: 100%; min-height: 38px; padding: 5px 7px; border: 1px solid var(--personal-border); border-radius: 7px; background: #fff; font-size: var(--mh-font-helper); font-weight: 500; }
+.doctor-main-content .personal-record-filters > button { min-height: 38px; }
+
+.personal-record-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.personal-record-layout.has-record { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.personal-record-list h2 > span { color: var(--personal-muted); font-size: var(--mh-font-helper); }
+.personal-record-list table { min-width: 625px; table-layout: fixed; }
+.personal-record-list :is(th, td) { padding-inline: 6px; }
+.personal-record-list th { white-space: normal; }
+.personal-record-list th:nth-child(1) { width: 10%; }
+.personal-record-list th:nth-child(2) { width: 23%; }
+.personal-record-list th:nth-child(3) { width: 14%; }
+.personal-record-list th:nth-child(4) { width: 14%; }
+.personal-record-list th:nth-child(5) { width: 15%; }
+.personal-record-list th:nth-child(6) { width: 17%; }
+.personal-record-list th:nth-child(7) { width: 7%; }
+.personal-record-list td:nth-child(1) { overflow-wrap: anywhere; }
+.personal-record-list td:nth-child(3) { white-space: nowrap; }
+.personal-record-list tbody tr.is-selected { background: #e8f2ff; }
+.personal-record-list .personal-avatar { flex-basis: 23px; height: 23px; }
+.personal-record-list .personal-avatar svg { width: 14px; height: 14px; }
+.personal-record-list .personal-identity { gap: 5px; }
+.personal-record-diagnosis { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.doctor-main-content .personal-record-list td > button { min-height: 29px; padding-inline: 6px; }
+.personal-record-pagination { gap: 7px; }
+.personal-record-pagination nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.doctor-main-content .personal-record-pagination button { min-width: 28px; min-height: 29px; padding-inline: 4px; }
+
+.personal-record-detail { scroll-margin-top: 80px; }
+.personal-record-detail > header.personal-record-profile { flex-wrap: wrap; align-items: center; gap: 8px; }
+.personal-record-profile h2 { overflow-wrap: anywhere; }
+.personal-record-profile .personal-avatar { flex: 0 0 38px; height: 38px; }
+.personal-record-profile small { color: var(--personal-muted); font-size: var(--mh-font-caption); }
+.personal-record-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.doctor-main-content .personal-record-detail > .personal-record-profile button { border-color: var(--personal-border); min-height: 32px; }
+.doctor-main-content .personal-record-detail > .personal-record-profile button.personal-primary { border-color: var(--personal-blue); }
+.personal-record-demographics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 5px 10px;
+  margin: 0 0 8px;
+  padding: 8px;
+  border: 1px solid var(--personal-border);
+  border-radius: 7px;
+  background: #f7f9fd;
+  font-size: var(--mh-font-caption);
+}
+.personal-record-demographics[hidden] { display: none; }
+.personal-record-demographics > div { display: grid; grid-template-columns: minmax(64px, .6fr) minmax(0, 1.4fr); gap: 4px; }
+.personal-record-demographics dt { color: var(--personal-muted); }
+.personal-record-demographics dd { margin: 0; overflow-wrap: anywhere; }
+.personal-record-demographics .personal-badge { white-space: normal; }
+.personal-record-tabs { display: flex; justify-content: space-between; border-bottom: 1px solid var(--personal-border); overflow-x: auto; scrollbar-width: thin; }
+.doctor-main-content .personal-record-tabs button {
+  flex: 1 0 auto;
+  min-height: 36px;
+  padding-inline: 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  color: var(--personal-muted);
+  white-space: nowrap;
+}
+.doctor-main-content .personal-record-tabs [aria-selected="true"] { border-bottom-color: var(--personal-blue); color: var(--personal-blue); background: #f0f6ff; }
+.personal-record-tab-content { display: grid; gap: 8px; padding-top: 8px; }
+.personal-record-section { min-width: 0; padding: 8px; border: 1px solid var(--personal-border); border-radius: 8px; }
+.personal-record-section > header { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; margin-bottom: 5px; }
+.doctor-main .personal-record-section h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--mh-font-body); }
+.personal-record-section h3 svg { width: 16px; height: 16px; color: var(--personal-blue); }
+.doctor-main-content .personal-record-section header button { min-height: 27px; padding: 2px 4px; border-color: transparent; }
+.personal-record-visit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 6px;
+  border-radius: 6px;
+  background: #f3f7fc;
+  font-size: var(--mh-font-caption);
+}
+.personal-record-visit + .personal-record-visit { margin-top: 4px; }
+.personal-record-visit strong { overflow-wrap: anywhere; }
+.personal-record-visit small { display: block; color: var(--personal-muted); font-size: 11px; }
+.personal-record-date { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 5px; background: #e5efff; color: var(--personal-blue); font-weight: 650; white-space: nowrap; }
+.personal-record-date svg { width: 13px; height: 13px; }
+.personal-record-summary { display: grid; gap: 4px; margin: 0; padding: 7px 8px; border-radius: 6px; background: #eef8f2; font-size: var(--mh-font-caption); }
+.personal-record-summary > div { display: grid; grid-template-columns: minmax(86px, .32fr) minmax(0, 1fr); gap: 6px; }
+.personal-record-summary dt { font-weight: 650; }
+.personal-record-summary dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.personal-record-result { padding: 5px 3px; overflow-wrap: anywhere; font-size: var(--mh-font-helper); }
+.personal-record-result + .personal-record-result { border-top: 1px solid var(--personal-border); }
+.personal-record-result h4, .personal-record-result p { margin: 0; }
+.personal-record-result ul { margin: 3px 0; padding-left: 17px; }
+.personal-record-more { text-align: center; }
+
+@container (max-width: 1110px) {
+  .personal-record-layout.has-record { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 710px) {
+  .personal-record-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .personal-record-filters .personal-search { grid-column: 1 / -1; }
+  .personal-record-filters > button { justify-self: start; }
+  .personal-record-visit { grid-template-columns: auto minmax(0, 1fr); }
+  .personal-record-visit > .personal-badge { grid-column: 2; justify-self: start; }
+}
+@container (max-width: 500px) {
+  .personal-record-demographics { grid-template-columns: minmax(0, 1fr); }
+}

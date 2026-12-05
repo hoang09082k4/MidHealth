@@ -1,0 +1,169 @@
+.doctor-page .doctor-modal.personal-inline-visit > form.personal-visit-form { gap: 0; padding: 0; }
+.personal-visit-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--personal-border);
+  border-radius: 12px 12px 0 0;
+  background: var(--mh-surface);
+}
+.personal-visit-identity > div { flex: 1; min-width: 0; }
+.personal-visit-identity .personal-avatar { flex-basis: 44px; height: 44px; color: var(--personal-blue); }
+.personal-visit-identity .personal-avatar svg { width: 24px; height: 24px; }
+.doctor-page .personal-visit-identity h2 { margin: 0; font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+.personal-visit-identity small { color: var(--personal-muted); font-size: var(--mh-font-caption); }
+.personal-visit-form > .doctor-error { margin: 10px 12px 0; }
+.doctor-page :is(.doctor-modal form, .personal-visit-overview) > .doctor-urgent-handoff { display: block; margin: 8px 14px; }
+.doctor-page :is(.doctor-modal form, .personal-visit-overview) > .doctor-urgent-handoff svg { width: 16px; height: 16px; vertical-align: text-bottom; }
+
+.personal-visit-tabs { display: flex; min-width: 0; padding: 0 5px; overflow-x: auto; border-bottom: 1px solid var(--personal-border); scrollbar-width: thin; }
+.doctor-main-content .personal-exam-page .personal-visit-tabs > button {
+  display: inline-flex;
+  flex: 1 0 auto;
+  gap: 5px;
+  min-height: 49px;
+  padding: 7px 8px 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 5px 5px 0 0;
+  color: var(--mh-text-secondary);
+  background: #fff;
+  font-size: clamp(11px, 1.02cqw, 14px);
+  transition: none;
+  white-space: nowrap;
+}
+.doctor-main-content .personal-exam-page .personal-visit-tabs button:is([aria-selected="true"], [aria-current="true"]) { border-bottom-color: var(--personal-blue); color: var(--personal-blue); background: var(--mh-primary-subtle); opacity: 1; }
+.personal-visit-tabs svg { flex: 0 0 15px; width: 15px; height: 15px; }
+.personal-visit-panel { display: grid; gap: 11px; min-width: 0; padding: 15px; }
+.personal-exam-layout .doctor-appointment-card > .personal-visit-overview { width: calc(100% + 24px); max-width: none; flex: 0 0 calc(100% + 24px); min-width: 0; gap: 0; margin: -12px -12px 0; border-bottom: 1px solid var(--personal-border); }
+.personal-visit-start { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--personal-border); background: var(--mh-primary-subtle); }
+.doctor-main .personal-visit-start p { margin: 0; color: var(--mh-text-secondary); font-size: var(--mh-font-helper); }
+.doctor-main .personal-visit-overview-notice { margin: 8px 15px 0; color: var(--mh-warning); font-size: 13px; }
+.personal-exam-layout .personal-exam-placeholder { padding: 0; border-radius: 14px; box-shadow: 0 3px 10px #14253e04; }
+.personal-exam-placeholder > .personal-visit-identity { justify-content: flex-start; gap: 10px; margin: 0; }
+.personal-exam-placeholder-body { display: grid; min-height: 240px; justify-items: center; align-content: center; gap: 8px; padding: 20px 12px; text-align: center; font-size: 15px; }
+.personal-exam-placeholder-body .personal-avatar { width: 40px; height: 40px; color: var(--personal-blue); }
+.doctor-main .personal-exam-placeholder-body p { margin: 0 0 4px; color: var(--personal-muted); font-size: 13px; }
+.doctor-page .doctor-modal .personal-visit-panel > label:not(.personal-visit-card) { display: grid; gap: 6px; color: var(--mh-text); font-weight: 650; }
+.personal-visit-panel > .personal-visit-cards { align-items: stretch; }
+.doctor-page .doctor-modal .personal-visit-panel label.personal-visit-card { display: grid; align-content: start; gap: 6px; color: var(--mh-text); font-weight: 650; }
+.doctor-page .doctor-modal .personal-visit-panel label.personal-visit-card :is(input:not([type="checkbox"]), select, textarea) { font-weight: 450; }
+.personal-visit-panel > .doctor-entry-group { margin: 0; }
+.personal-visit-panel .personal-visit-vitals-entry .doctor-entry-row { grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%), 1fr)); }
+.personal-diagnostic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.personal-diagnosis-confirmed { grid-column: 1 / -1; }
+.personal-diagnosis-tests > button { margin-top: 5px; }
+.personal-visit-panel .personal-diagnostic-grid > .personal-visit-field { gap: 6px; }
+.personal-visit-panel .personal-diagnostic-grid > .personal-visit-field > label { font-weight: 650; }
+.personal-visit-panel .personal-prescription-card { align-content: start; }
+.personal-visit-panel .personal-prescription-card .personal-table-scroll { margin-top: 2px; }
+.personal-visit-panel .personal-prescription-card > button { justify-self: start; }
+.personal-visit-panel .personal-prescription-card > button:disabled { color: var(--personal-muted); background: #f4f6f9; }
+.personal-visit-panel > .doctor-referral-section { margin: 0; }
+.doctor-page .doctor-modal .personal-referral-fields { min-width: 0; margin: 0; padding: 10px; background: var(--mh-surface-muted); }
+.personal-referral-fields > p { margin: 0; color: var(--mh-text-secondary); font-size: var(--mh-font-helper); }
+.personal-referral-slot-fields { display: grid; grid-template-columns: minmax(125px, 1fr) minmax(0, 2fr); gap: 8px; }
+.personal-referral-slot-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.personal-referral-slot-status [role="alert"] { color: var(--mh-error); }
+.doctor-page .doctor-modal .personal-referral-confirm { display: flex; flex-direction: row; align-items: flex-start; gap: 7px; }
+.doctor-page .doctor-modal .personal-referral-confirm input[type="checkbox"] { flex: 0 0 16px; width: 16px; height: 16px; min-height: 0; margin: 2px 0 0; padding: 0; box-shadow: none; }
+.personal-treatment-grid, .personal-treatment-fields { display: grid; gap: 9px; min-width: 0; }
+.personal-treatment-grid { grid-template-columns: 1.2fr 1fr; }
+.personal-treatment-grid .doctor-entry-group, .personal-treatment-fields .doctor-entry-group { min-width: 0; margin: 0; }
+.personal-visit-panel .doctor-investigation-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.personal-visit-panel .doctor-investigation-row > label:nth-child(3) { grid-column: 1 / -1; }
+.personal-visit-panel .doctor-investigation-row > button { justify-self: start; }
+.personal-visit-saved-result { display: grid; gap: 8px; min-width: 0; padding: 8px 0; }
+.personal-visit-saved-result > p { margin: 0; font-size: var(--mh-font-helper); }
+.personal-visit-panel[hidden] { display: none; }
+.personal-visit-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 9px; min-width: 0; }
+.personal-visit-field { display: grid; align-content: start; gap: 4px; }
+.doctor-page .doctor-modal .personal-visit-panel label { min-width: 0; font-size: var(--mh-font-helper); line-height: 1.4; }
+.doctor-page .doctor-modal .personal-visit-panel :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: var(--mh-font-helper);
+}
+.doctor-page .doctor-modal .personal-visit-panel textarea { min-height: 57px; }
+.personal-visit-panel .doctor-entry-row:not(.doctor-investigation-row) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100px, 100%), 1fr));
+  gap: 7px;
+  padding: 8px;
+}
+.personal-visit-reference > summary { color: var(--personal-blue); }
+.personal-visit-panel .doctor-workflow-step { overflow-wrap: anywhere; }
+.personal-visit-panel .doctor-workflow-step small { line-height: 1.45; }
+.personal-visit-panel .personal-visit-link { justify-self: start; }
+
+.personal-visit-card { min-width: 0; padding: 9px 10px; border: 1px solid var(--personal-border); border-radius: 10px; background: #fff; overflow-wrap: anywhere; }
+.doctor-main .personal-visit-card > h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: var(--mh-font-body); line-height: 1.35; }
+.personal-visit-card > h3 svg { width: 17px; height: 17px; color: var(--personal-blue); }
+.personal-visit-card p { margin: 0; color: var(--mh-text-secondary); font-size: var(--mh-font-helper); white-space: pre-line; }
+.personal-visit-card p + p, .personal-visit-card > button { margin-top: 7px; }
+.personal-visit-card ul { margin: 0; padding-left: 18px; font-size: var(--mh-font-helper); }
+.personal-visit-card .personal-visit-allergy { padding: 6px 8px; border-radius: 6px; color: var(--tone-color); background: var(--tone-bg); }
+.personal-visit-panel .personal-visit-advice {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: var(--mh-info);
+  background: var(--mh-info-bg);
+  font-size: var(--mh-font-caption);
+}
+.personal-visit-card p.personal-visit-advice { margin-top: 7px; }
+.personal-summary-intake .personal-visit-card { min-height: 72px; }
+.personal-summary-assessment { display: flex; align-items: flex-start; gap: 9px; }
+.personal-summary-assessment > svg { color: var(--personal-blue); }
+.doctor-main .personal-summary-assessment p { margin: 0; color: var(--mh-text); white-space: pre-line; }
+.personal-visit-vitals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(83px, 100%), 1fr));
+  gap: 7px;
+  margin: 0;
+}
+.personal-visit-vitals > div { padding: 5px 6px; border: 1px solid #e1e7f0; border-radius: 8px; background: #f8faff; text-align: center; font-size: var(--mh-font-caption); }
+.personal-visit-vitals dt { color: var(--personal-muted); }
+.personal-visit-vitals dt small { white-space: nowrap; }
+.personal-visit-vitals dd { margin: 2px 0 0; font-size: 15px; font-weight: 750; }
+.personal-visit-vitals dd small { font-size: 11px; font-weight: 550; }
+.personal-visit-progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 5px 0; list-style: none; }
+.personal-visit-progress li { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; text-align: center; font-size: var(--mh-font-caption); }
+.personal-visit-progress li:not(:last-child)::after { position: absolute; top: 10px; left: 50%; width: 100%; height: 2px; content: ''; background: #bdc8d7; }
+.personal-visit-progress li[data-state="done"]::after { background: #0a9839; }
+.personal-visit-progress li > span { z-index: 1; display: grid; width: 21px; height: 21px; place-items: center; border: 2px solid #a7b5c7; border-radius: 50%; color: #fff; background: #fff; font-size: 11px; }
+.personal-visit-progress li[data-state="done"] > span { border-color: #087d4c; background: #087d4c; }
+.personal-visit-progress li[data-state="active"] > span { border: 3px solid var(--personal-blue); }
+.personal-visit-progress li[data-state="active"] strong { color: var(--personal-blue); }
+.personal-visit-progress li small { display: block; color: var(--personal-muted); font-size: 11px; }
+.personal-visit-card .personal-visit-checks { display: grid; gap: 4px; padding: 0; list-style: none; }
+.personal-visit-checks li { display: flex; align-items: center; gap: 7px; }
+.personal-visit-checks li > span:first-child { color: var(--mh-warning); }
+.personal-visit-checks li[data-ready="true"] > span:first-child { color: var(--mh-success); }
+.doctor-main-content .personal-visit-checks button { min-height: 26px; margin-left: auto; }
+.doctor-page .doctor-modal.personal-inline-visit .personal-visit-form .doctor-clinical-actions { justify-content: flex-end; padding-inline: 12px; border-radius: 0 0 12px 12px; }
+.doctor-page .doctor-modal.personal-inline-visit .personal-visit-form .doctor-clinical-actions > button { min-height: 38px; padding-inline: 13px; }
+.doctor-page .doctor-modal.personal-inline-visit .personal-visit-form .doctor-clinical-actions > button:first-child { margin-inline-end: auto; }
+.personal-review-heading { display: flex; align-items: flex-start; gap: 8px; }
+.personal-review-heading > svg { width: 23px; height: 23px; color: var(--personal-blue); }
+.doctor-main .personal-review-heading h3 { margin: 0; font-size: 17px; }
+.doctor-main .personal-review-heading p { margin: 1px 0 0; font-size: 12px; }
+.personal-review-overview { grid-template-columns: 1.4fr 1fr; }
+.personal-review-diagnosis { padding: 6px 8px; border-radius: 6px; background: #eef4ff; font-weight: 650; }
+.personal-review-diagnosis[data-ready="true"] { background: #e8f8ea; color: #105527; }
+.personal-review-row { display: grid; grid-template-columns: minmax(125px, .65fr) minmax(0, 1.5fr); gap: 5px 10px; align-items: start; }
+.personal-review-row > :not(h3) { grid-column: 2; }
+
+@container (max-width: 650px) {
+  .personal-visit-identity { flex-wrap: wrap; }
+  .personal-visit-panel { padding: 9px; }
+  .personal-visit-panel .personal-diagnostic-grid, .personal-visit-panel .doctor-investigation-row, .personal-review-overview, .personal-review-row, .personal-treatment-grid, .personal-referral-slot-fields { grid-template-columns: 1fr; }
+  .personal-review-row > :not(h3) { grid-column: 1; }
+  .personal-visit-panel .doctor-investigation-row > label:nth-child(3) { grid-column: auto; }
+}

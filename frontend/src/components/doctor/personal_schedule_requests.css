@@ -1,0 +1,202 @@
+.personal-request-layout {
+  grid-template-columns: minmax(0, 1.75fr) minmax(285px, 1fr);
+  align-items: start;
+}
+
+.personal-request-main, .personal-request-rail {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.personal-request-form { padding: 15px; scroll-margin-top: 18px; }
+.personal-request-form > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.personal-request-form > header h2 { min-height: 30px; }
+.personal-request-fields, .personal-leave-dates {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px 13px;
+  min-width: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+.personal-leave-fields, .personal-leave-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.personal-leave-dates { margin: 0; }
+.personal-request-full { grid-column: 1 / -1; }
+.personal-request-wide { grid-column: span 2; }
+.personal-request-form .mh-field { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.doctor-page .personal-request-form .mh-field > .mh-field-label {
+  margin: 0;
+  color: var(--mh-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+.doctor-page .doctor-main-content .personal-request-layout .personal-request-form .personal-request-fields .mh-field :is(input, select, textarea),
+.personal-request-value {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 37px;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid #ccd9eb;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--mh-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.doctor-page .doctor-main-content .personal-request-layout .personal-request-form .mh-field :is(input, select), .personal-request-value { height: 38px; }
+.doctor-page .doctor-main-content .personal-request-layout .personal-request-form .mh-field textarea { min-height: 61px; resize: vertical; }
+.doctor-page .doctor-main-content .personal-request-layout .personal-request-form .mh-field .doctor-time-control input { padding-right: 33px; }
+.personal-request-date { position: relative; }
+.personal-request-date > span {
+  position: absolute;
+  inset: 1px 35px 1px 7px;
+  display: flex;
+  align-items: center;
+  padding-left: 4px;
+  background: #fff;
+  pointer-events: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.personal-request-date:has(input:disabled) > span { background: var(--mh-disabled); }
+.personal-request-date:focus-within > span { display: none; }
+.doctor-page .doctor-main-content .personal-request-layout .personal-request-form .personal-request-fields .personal-request-date:has(> span) > input:not(:focus) { color: transparent; }
+.personal-request-date:has(> span) > input:not(:focus)::-webkit-datetime-edit { opacity: 0; }
+.doctor-page .doctor-main-content .personal-request-layout .personal-request-form .mh-field .doctor-time-control input.personal-request-native-clock {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 33px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.doctor-page .doctor-main-content .personal-request-form .doctor-time-picker-toggle {
+  position: absolute;
+  display: grid;
+  width: 31px;
+  height: 36px;
+  top: 1px;
+  transform: none;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.personal-request-value { display: flex; align-items: center; gap: 7px; background: #f6f9fd; overflow-wrap: anywhere; }
+.personal-request-value svg { width: 16px; height: 16px; color: var(--personal-muted); }
+.personal-request-form .mh-field-hint, .personal-request-slot-help { color: var(--personal-muted); font-size: 11px; line-height: 1.4; }
+.personal-request-slot-help { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; }
+.personal-request-form > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+.personal-request-form > footer.personal-request-actions { justify-content: flex-end; }
+.personal-request-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; margin-left: auto; }
+.personal-request-actions > button { white-space: nowrap; }
+.personal-request-form :is(.personal-request-info, .personal-request-validation, .personal-request-impact) { margin: 8px 0 0; }
+.personal-request-info, .personal-request-impact, .personal-request-validation {
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: #17457e;
+  background: #edf5ff;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.personal-request-form > footer .personal-request-info { flex: 1 1 220px; margin: 0; }
+.personal-request-info { display: flex; align-items: flex-start; gap: 7px; }
+.personal-request-info svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--personal-blue); }
+.personal-request-validation, .personal-request-impact.has-impact { color: #7a4a02; background: #fff5df; }
+.personal-request-impact p { margin: 3px 0 0; }
+.doctor-page .doctor-main-content .personal-request-form :is(p.personal-request-info, p.personal-request-validation, .personal-request-impact p) {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.personal-request-impact ul { max-height: 122px; margin: 5px 0 0; padding-left: 20px; overflow: auto; }
+
+.personal-request-history header > div { display: flex; align-items: center; gap: 2px; }
+.personal-request-history .personal-table-scroll { max-height: 385px; }
+.personal-request-history th { white-space: nowrap; }
+.personal-request-history td:last-child { width: 38px; padding: 2px 6px; }
+.personal-request-history tr.is-selected td { background: #edf5ff; }
+.personal-request-detail {
+  margin-top: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--personal-border);
+  border-radius: 8px;
+  background: #f7faff;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 20px;
+}
+.personal-request-detail header { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.doctor-main .personal-request-detail h3 { margin: 0; font-size: 13px; }
+.personal-request-detail p { margin: 5px 0; }
+.personal-request-detail > :is(.personal-request-impact, button) { margin-top: 6px; }
+.doctor-main-content .personal-request-layout button.personal-request-link {
+  min-height: 29px;
+  padding: 2px 5px;
+  border: 0;
+  background: transparent;
+}
+.doctor-main-content .personal-request-layout button.personal-request-link:hover:enabled { background: #edf5ff; }
+
+.personal-request-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.personal-request-stat {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 11px;
+  border: 1px solid var(--personal-border);
+  border-radius: 9px;
+  background: linear-gradient(135deg, #fff, color-mix(in srgb, var(--tone-bg) 56%, white));
+  color: var(--mh-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+.personal-request-stat > span {
+  display: grid;
+  flex: 0 0 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--tone-color);
+  background: var(--tone-bg);
+}
+.personal-request-stat strong { display: block; margin-top: 2px; font-size: 24px; line-height: 1.15; }
+.personal-request-stat small { display: block; margin-top: 2px; color: var(--personal-muted); font-size: 11px; font-weight: 500; }
+.personal-request-feed > header { margin-bottom: 3px; }
+.personal-request-feed .personal-schedule-feed strong { font-size: 12px; }
+.personal-request-rules ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.personal-request-rules li { display: flex; gap: 7px; color: var(--personal-muted); font-size: 12px; line-height: 1.45; }
+.personal-request-rules li svg { width: 15px; height: 15px; color: #078348; }
+
+@media (max-width: 1080px) {
+  .personal-request-layout { grid-template-columns: minmax(0, 1fr); }
+  .personal-request-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .personal-request-stats { grid-column: 1 / -1; }
+}
+
+@media (max-width: 640px) {
+  .personal-request-layout, .personal-request-main, .personal-request-rail { gap: 10px; }
+  .personal-request-rail { grid-template-columns: minmax(0, 1fr); }
+  .personal-request-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .personal-request-wide { grid-column: 1 / -1; }
+}
+
+@media (max-width: 370px) {
+  .personal-request-fields, .personal-leave-dates { grid-template-columns: minmax(0, 1fr); }
+  .personal-request-stat { padding: 8px; }
+  .personal-request-stat > span { display: none; }
+}
