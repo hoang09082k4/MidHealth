@@ -83,6 +83,12 @@ export const config = {
   jwtSecret: pickEnv('JWT_SECRET'),
   gmailUser: pickEnv('GMAIL_USER'),
   gmailAppPassword: pickEnv('GMAIL_APP_PASSWORD'),
+  smtpHost: pickEnv('SMTP_HOST'),
+  smtpPort: Number(pickEnv('SMTP_PORT') || 1025),
+  smtpSecure: pickEnv('SMTP_SECURE') === 'true',
+  smtpUser: pickEnv('SMTP_USER'),
+  smtpPassword: pickEnv('SMTP_PASSWORD'),
+  smtpFrom: pickEnv('SMTP_FROM'),
   otpExpiresMinutes: Number(process.env.OTP_EXPIRES_MINUTES || 5),
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
   allowedOrigins: [
@@ -107,15 +113,17 @@ export const config = {
 };
 
 export function missingBackendConfig() {
-  return [
+  const missing = [
     ['FIREBASE_API_KEY', config.firebaseApiKey],
     ['FIREBASE_PROJECT_ID', config.firebaseProjectId],
     ['SUPABASE_URL', config.supabaseUrl],
     ['SUPABASE_SERVICE_ROLE_KEY', config.supabaseServiceRoleKey],
     ['JWT_SECRET', config.jwtSecret],
-    ['GMAIL_USER', config.gmailUser],
-    ['GMAIL_APP_PASSWORD', config.gmailAppPassword],
   ]
     .filter(([, value]) => !value)
     .map(([name]) => name);
+  if (!config.smtpHost && !(config.gmailUser && config.gmailAppPassword)) {
+    missing.push('GMAIL_USER', 'GMAIL_APP_PASSWORD');
+  }
+  return missing;
 }

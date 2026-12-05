@@ -7,8 +7,7 @@ const OTP_LENGTH = 6;
 const VERIFIED_TOKEN_EXPIRES_SECONDS = 10 * 60;
 
 export const hasOtpConfig = Boolean(
-  config.gmailUser
-  && config.gmailAppPassword
+  (config.smtpHost || (config.gmailUser && config.gmailAppPassword))
   && config.jwtSecret,
   // Verification state must survive serverless instance changes.
 );
@@ -117,6 +116,18 @@ function createOtp() {
 }
 
 function createTransporter() {
+  if (config.smtpHost) {
+    return nodemailer.createTransport({
+      host: config.smtpHost,
+      port: config.smtpPort,
+      secure: config.smtpSecure,
+      ...(config.smtpUser ? { auth: { user: config.smtpUser, pass: config.smtpPassword } } : {}),
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
+    });
+  }
+
   return nodemailer.createTransport({
     service: 'gmail',
     connectionTimeout: 10000,
@@ -157,7 +168,7 @@ export async function sendEmailOtp(rawEmail) {
   if (created !== 'created') throw new Error('OTP could not be created.');
   try {
     await createTransporter().sendMail({
-    from: `"MidHealth" <${config.gmailUser}>`,
+    from: `"MidHealth" <${config.smtpFrom || config.smtpUser || config.gmailUser || 'no-reply@midhealth.local'}>`,
     to: email,
     subject: 'Mã OTP xác thực MidHealth',
     html: `

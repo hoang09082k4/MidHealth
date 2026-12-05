@@ -22,7 +22,7 @@ if (dockerDirectory && !process.env.PATH.split(path.delimiter).includes(dockerDi
 const dockerCheck = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], {
   cwd: projectRoot,
   encoding: 'utf8',
-  timeout: 5000,
+  timeout: 30000,
   windowsHide: true,
 });
 if (dockerCheck.error || dockerCheck.status !== 0) {

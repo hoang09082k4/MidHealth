@@ -8,10 +8,10 @@
     "frontend"
   ],
   "scripts": {
-    "test": "npm test --prefix backend && npm test --prefix frontend",
+    "test": "node scripts/run-e2e-local.mjs",
     "build": "npm run build --prefix frontend",
     "check:env": "npm run check:env --prefix backend",
-    "verify": "npm test && npm run check:database && npm run build",
+    "verify": "npm run test && npm run check:database && npm run build",
     "check:database": "node scripts/check-database.mjs",
     "check:browser-routes": "node scripts/check-browser-routes.mjs",
     "check:load-local": "node scripts/check-load-local.mjs",
@@ -19,7 +19,22 @@
     "supabase:status": "node scripts/supabase-cli.mjs status",
     "supabase:stop": "node scripts/supabase-cli.mjs stop",
     "dev:local-supabase": "node scripts/dev-local-supabase.mjs",
-    "start": "node backend/src/server.js"
+    "start": "node backend/src/server.js",
+    "test:e2e": "node scripts/run-e2e-local.mjs",
+    "test:smoke": "node scripts/run-e2e-local.mjs --grep @smoke",
+    "test:workflow": "node scripts/run-e2e-local.mjs tests/e2e/patient-clinical-workflow.spec.js",
+    "test:p0": "node scripts/run-e2e-local.mjs --grep @p0",
+    "test:p1": "node scripts/run-e2e-local.mjs --grep @p1",
+    "test:security": "node scripts/run-e2e-local.mjs --grep @security",
+    "test:roles": "node scripts/run-e2e-local.mjs --grep @role",
+    "test:ui": "node scripts/run-e2e-local.mjs --grep @ui",
+    "test:patient": "node scripts/run-e2e-local.mjs tests/e2e/patient-clinical-workflow.spec.js tests/e2e/patient-cancellation.spec.js",
+    "test:schedule": "node scripts/run-e2e-local.mjs tests/e2e/schedule-proposals.spec.js",
+    "test:handoff": "node scripts/run-e2e-local.mjs tests/e2e/department-handoff.spec.js",
+    "test:admin": "node scripts/run-e2e-local.mjs tests/e2e/role-workspaces.spec.js --grep admin",
+    "test:headed": "node scripts/run-e2e-local.mjs --headed",
+    "test:debug": "node scripts/run-e2e-local.mjs --debug",
+    "test:ui-mode": "node scripts/run-e2e-local.mjs --ui"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.106.1",
@@ -27,6 +42,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",
+    "@playwright/test": "^1.65.2",
     "supabase": "^2.102.0"
   },
   "engines": {

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import fs from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 
 // This benchmark deliberately binds only to loopback and disables external data sources.
@@ -17,7 +18,7 @@ const server = http.createServer((request, response) => {
 
 const requests = 2000;
 const concurrency = 50;
-const paths = ['/api/catalog', '/api/reference-data', '/api/health/categories'];
+const paths = ['/api/catalog', '/api/reference-data', '/api/doctors'];
 await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
 
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -60,5 +61,8 @@ const summary = {
   p95Ms: Math.round(percentile(0.95)),
   p99Ms: Math.round(percentile(0.99)),
 };
+const reportDirectory = new URL('../artifacts/', import.meta.url);
+await fs.mkdir(reportDirectory, { recursive: true });
+await fs.writeFile(new URL('../artifacts/check-load-local.json', import.meta.url), `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
 console.log(JSON.stringify(summary, null, 2));
 if (statusCounts.size !== 1 || statusCounts.get(200) !== requests) process.exitCode = 1;

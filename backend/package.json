@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "npm run build --prefix ../frontend",
-    "test": "node --import ./tests/setup.js --test --test-isolation=none tests/*.test.js",
+    "test": "node ../scripts/run-e2e-local.mjs",
     "check:env": "node scripts/check_env.js",
     "dev": "node scripts/dev.js",
     "start": "node src/server.js",

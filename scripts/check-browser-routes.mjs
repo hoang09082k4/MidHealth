@@ -23,14 +23,42 @@ const routes = [
   '/dang-ky',
   '/admin',
   '/nhan-vien',
+  '/nhan-vien/lich-hen',
+  '/nhan-vien/tiep-nhan',
+  '/nhan-vien/benh-nhan',
+  '/nhan-vien/thanh-toan',
   '/danh-cho-bac-si',
+  '/danh-cho-bac-si/tong-quan',
+  '/danh-cho-bac-si/lich-lam-viec',
+  '/danh-cho-bac-si/lich-hen',
+  '/danh-cho-bac-si/kham-benh',
+  '/danh-cho-bac-si/ho-so-benh-nhan',
+  '/danh-cho-bac-si/bac-si-trong-khoa',
+  '/danh-cho-bac-si/bao-cao',
+  '/danh-cho-bac-si/thong-bao',
+  '/danh-cho-bac-si/ho-so',
+  '/danh-cho-bac-si/de-xuat-lich',
+  '/danh-cho-bac-si/nghi-phep',
+  '/danh-cho-bac-si/hoi-chan',
+  '/danh-cho-bac-si/ra-soat-ho-so',
+  '/danh-cho-bac-si/don-thuoc',
+  '/danh-cho-bac-si/thu-vien-thuoc',
+  '/danh-cho-bac-si/ban-giao-cong-viec',
+  '/danh-cho-bac-si/dich-vu',
+  '/danh-cho-bac-si/thuoc-vat-tu',
+  '/danh-cho-bac-si/dieu-phoi',
   '/phieu-kham-dien-tu',
   '/tai-khoan/lich-kham',
   '/route-khong-ton-tai',
 ];
 const viewports = [
+  { width: 1920, height: 1080, mobile: false },
+  { width: 1440, height: 900, mobile: false },
+  { width: 1366, height: 768, mobile: false },
+  { width: 1280, height: 720, mobile: false },
+  { width: 1024, height: 768, mobile: false },
+  { width: 768, height: 1024, mobile: false },
   { width: 390, height: 844, mobile: true },
-  { width: 1366, height: 900, mobile: false },
 ];
 
 function freePort() {
@@ -121,12 +149,22 @@ try {
     for (const route of routes) {
       const errorStart = runtimeErrors.length;
       const response = await call('Page.navigate', { url: `http://127.0.0.1:${appPort}${route}` });
-      await delay(700);
-      const snapshot = await call('Runtime.evaluate', {
-        expression: `({url:location.pathname,title:document.title,body:(document.body?.innerText||'').slice(0,500),root:!!document.querySelector('#root'),width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth})`,
+      let page = {};
+      for (let attempt = 0; attempt < 25; attempt += 1) {
+        const snapshot = await call('Runtime.evaluate', {
+          expression: `({url:location.pathname,title:document.title,readyState:document.readyState,body:(document.body?.innerText||'').slice(0,500),root:!!document.querySelector('#root'),width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth})`,
+          returnByValue: true,
+        });
+        page = snapshot.result?.value || {};
+        if (page.url === route && page.readyState === 'complete' && page.root && String(page.body || '').trim()) break;
+        await delay(100);
+      }
+      await delay(150);
+      const finalSnapshot = await call('Runtime.evaluate', {
+        expression: `({url:location.pathname,title:document.title,readyState:document.readyState,body:(document.body?.innerText||'').slice(0,500),root:!!document.querySelector('#root'),width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth})`,
         returnByValue: true,
       });
-      const page = snapshot.result?.value || {};
+      page = finalSnapshot.result?.value || page;
       const errors = runtimeErrors.slice(errorStart);
       const checks = {
         routeLoaded: page.url === route && page.root && !/This page isn.t working|HTTP ERROR/i.test(page.body),
@@ -134,18 +172,27 @@ try {
         noRuntimeException: errors.length === 0,
         httpNavigation: !response.errorText,
       };
-      results.push({ route, viewport: viewport.width, checks, passed: Object.values(checks).filter(Boolean).length === 4, errors });
+      const passed = Object.values(checks).every(Boolean);
+      results.push({
+        route,
+        viewport: viewport.width,
+        checks,
+        passed,
+        errors,
+        ...(!passed ? { diagnostics: { title: page.title, url: page.url, width: page.width, scrollWidth: page.scrollWidth, body: page.body } } : {}),
+      });
     }
   }
 
   const passedRoutes = results.filter(result => result.passed).length;
   console.log(JSON.stringify({
-    scope: '16 SPA routes x 2 viewport sizes; local browser smoke checks, external integrations disabled',
+    scope: `${routes.length} SPA routes x ${viewports.length} viewport sizes; local browser smoke checks, external integrations disabled`,
     passed: passedRoutes,
     total: results.length,
-    results,
+    viewportSizes: viewports.map(({ width, height }) => `${width}x${height}`),
+    failures: results.filter(result => !result.passed),
   }, null, 2));
-  if (passedRoutes < 29) process.exitCode = 1;
+  if (passedRoutes !== results.length) process.exitCode = 1;
   await call('Browser.close').catch(() => {});
 } finally {
   ws?.close();
