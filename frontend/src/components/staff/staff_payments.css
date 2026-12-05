@@ -1,0 +1,107 @@
+.staff-fee { --fee-line: #dce6f0; }
+.staff-fee .tone-neutral { --day-tone: #425a75; --day-tint: #eef2f7; }
+
+.staff-fee-filters { display: grid; grid-template-columns: minmax(180px, 1.5fr) minmax(210px, 1fr) minmax(210px, 1.1fr); gap: 10px; }
+.staff-fee-filters label.staff-fee-filter { display: flex; align-items: center; gap: 7px; min-height: 39px; min-width: 0; padding: 0 10px; border: 1px solid var(--fee-line); border-radius: 8px; background: #fff; font-size: 12px; font-weight: 600; }
+.staff-fee-filter > svg { flex: 0 0 auto; color: #4c6787; }
+.staff-fee-filter > span { white-space: nowrap; }
+.staff-fee-filters .staff-fee-filter :is(input, select) { min-width: 0; min-height: 35px; padding: 4px 0; border: 0; background: transparent; font-size: 13px; font-weight: 400; }
+.staff-fee-filters .staff-fee-filter:focus-within { outline: 2px solid #9fc5fa; outline-offset: 1px; }
+.staff-fee-filters .staff-fee-filter :is(input, select):focus-visible { outline: none; }
+
+.staff-fee-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.staff-fee-layout.has-detail { grid-template-columns: minmax(0, 1.55fr) minmax(365px, 1fr); }
+.staff-fee-list-body { min-width: 0; }
+.staff-fee-table { min-width: 650px; font-size: 12px; }
+.staff-fee-table th, .staff-fee-table td { padding: 6px 6px; }
+.staff-fee-table thead th { font-size: 11px; }
+.staff-fee-table tbody tr.is-selected { background: #e7f2ff; }
+.staff-fee-table td b, .staff-fee-table td small { display: block; }
+.staff-fee-table td small { color: #526b88; font-size: 11px; }
+.staff-fee-table .staff-fee-money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.staff-fee-table .staff-day-code { font-size: 12px; }
+.staff-fee-row-button, .staff-fee-icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 29px; padding: 1px 6px; border: 1px solid #cce0fb; border-radius: 6px; background: #fff; color: #1260cf; font: inherit; font-size: 11px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.staff-fee-row-button:hover:not(:disabled), .staff-fee-icon-button:hover:not(:disabled) { background: #edf5ff; }
+.staff-fee-row-button:disabled, .staff-fee-icon-button:disabled { opacity: .58; cursor: default; }
+.staff-fee-icon-button { width: 30px; border-color: transparent; color: #375678; }
+.staff-fee-pagination { margin-top: 12px; }
+.staff-fee-pagination > span { margin-left: 0; }
+
+.staff-fee-panel { min-width: 0; padding: 0; border: 1px solid var(--fee-line); border-radius: 12px; background: #fff; box-shadow: 0 4px 14px #203e640b; }
+.staff-fee-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 9px 12px 7px; }
+.staff-fee-detail-heading h2, .staff-fee-history h3 { display: flex; align-items: center; gap: 7px; margin: 0; color: #142844; font-size: 16px; line-height: 1.35; }
+.staff-fee-detail-heading h2 svg, .staff-fee-history h3 svg { color: #1465d7; flex: 0 0 auto; }
+.staff-fee-detail-scroll { display: grid; gap: 9px; min-width: 0; padding: 0 12px 9px; }
+.staff-fee-patient { display: grid; grid-template-columns: 43px minmax(0, 1fr) minmax(105px, .75fr); align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid #e0ebf8; border-radius: 8px; background: #f4f9fe; }
+.staff-fee-patient > span { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: #e3f0ff; color: #1465d7; }
+.staff-fee-patient h3 { margin: 0; color: #142844; font-size: 15px; overflow-wrap: anywhere; }
+.staff-fee-patient small { display: block; color: #4d6480; font-size: 11px; overflow-wrap: anywhere; }
+.staff-fee-visit-id { padding-left: 7px; border-left: 1px solid #e0ebf8; }
+.staff-fee-visit-id b { display: flex; align-items: center; gap: 4px; color: #105ec8; font-size: 12px; }
+.staff-fee-visit-id b svg { flex: 0 0 auto; }
+.staff-fee-cost th, .staff-fee-cost td { padding: 4px 8px; font-size: 12px; }
+.staff-fee-cost td, .staff-fee-cost thead th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.staff-fee-cost .staff-fee-due { background: #fff0f1; color: #a32937; font-weight: 750; }
+.staff-fee-cost .staff-fee-clear { background: #edf9f2; color: #08753b; }
+.staff-fee-cash-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; align-items: end; }
+.staff-fee .staff-fee-cash-form > :is(div, label) { display: grid; min-width: 0; gap: 3px; color: #526b88; font-size: 12px; line-height: 1.35; }
+.staff-fee .staff-fee-cash-form :is(input[type='number'], strong, output) { display: flex; align-items: center; gap: 5px; width: 100%; min-height: 36px; padding: 4px 7px; border: 1px solid #dce6f0; border-radius: 6px; background: #fff; color: #233c59; font-size: 13px; font-weight: 500; }
+.staff-fee-cash-form strong svg { flex: 0 0 auto; color: #1465d7; }
+.staff-fee .staff-fee-cash-form output { background: #edf9f2; color: #08753b; font-variant-numeric: tabular-nums; }
+.staff-fee .staff-fee-cash-form .staff-fee-confirm { display: flex; grid-column: 1 / -1; align-items: center; gap: 7px; min-height: 30px; margin: 0; padding: 5px 7px; border-radius: 6px; background: #f1f7fd; color: #2a4767; font-size: 12px; }
+.staff-fee-confirm input { flex: 0 0 auto; width: 15px; height: 15px; margin: 0; accent-color: #08753b; }
+.staff-fee-confirm:has(input:checked) { background: #e8f8ee; }
+.staff-fee-confirm:has(input:disabled) { opacity: .67; }
+.staff-fee-history { min-width: 0; }
+.staff-fee-history h3 { margin-bottom: 5px; font-size: 14px; }
+.staff-fee-history th, .staff-fee-history td { padding: 4px 6px; font-size: 11px; }
+.staff-fee-history td:nth-child(3) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.staff-fee-history .staff-day-badge { font-size: 10px; }
+.staff-fee-note { margin: 0; padding: 3px 0; color: #526b88; font-size: 12px; }
+.staff-fee-note.is-error { color: #a32937; }
+.staff-fee-result { display: grid; gap: 2px; padding: 7px 9px; border: 1px solid #d4ebdd; border-radius: 7px; background: #edf9f2; color: #08753b; font-size: 12px; }
+.staff-fee-result span { overflow-wrap: anywhere; }
+.staff-fee-guidance { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 8px; border: 1px solid #f3e0b6; border-radius: 7px; background: #fff7e6; color: #80520d; font-size: 12px; }
+.staff-fee-guidance svg { flex: 0 0 auto; }
+.staff-fee-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 11px; }
+.staff-fee-detail-actions .staff-button { display: inline-flex; align-items: center; gap: 5px; min-height: 35px; flex: 1 1 auto; padding: 4px 7px; font-size: 12px; line-height: 1.35; }
+.staff-fee-detail-actions .staff-fee-collect { border-color: #078344; background: #078344; color: #fff; }
+.staff-fee-detail-actions .staff-fee-collect:hover:not(:disabled) { background: #066e3a; }
+.staff-fee-dialog { width: min(515px, calc(100% - 24px)); max-height: calc(100dvh - 24px); margin: auto; overflow-y: auto; }
+.staff-fee-dialog::backdrop { background: #132d4b8c; }
+
+@media (min-width: 1161px) {
+  .staff-fee-table td small { white-space: nowrap; }
+}
+@media (max-width: 1460px) {
+  .staff-fee-layout.has-detail { grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr); }
+  .staff-fee-table { min-width: 0; }
+  .staff-fee-desktop-cell { display: none; }
+}
+@media (max-width: 900px) {
+  .staff-fee-filters { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+}
+@media (max-width: 700px) {
+  .staff-fee-patient { grid-template-columns: 35px minmax(0, 1fr) minmax(85px, .8fr); gap: 5px; }
+  .staff-fee-patient > span { width: 34px; height: 34px; }
+  .staff-fee-patient h3 { font-size: 13px; }
+  .staff-fee-patient small { font-size: 10px; }
+  .staff-fee-table .staff-day-code { font-size: 10px; }
+  .staff-fee-table th, .staff-fee-table td { padding: 5px 4px; }
+  .staff-fee-table thead th, .staff-fee-table .staff-day-badge { white-space: normal; }
+  .staff-fee-table .staff-day-badge { gap: 0; padding: 2px 4px; font-size: 10px; }
+  .staff-fee-table .staff-day-badge i, .staff-fee-row-button svg { display: none; }
+  .staff-fee-table .staff-fee-money, .staff-fee-row-button { font-size: 10px; }
+  .staff-fee-cash-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-fee-cash-form > :first-child { grid-column: 1 / -1; }
+}
+
+.staff-payment-print { display: none; }
+@media print {
+  body:has(> .staff-payment-print) > :not(.staff-payment-print) { display: none !important; }
+  .staff-payment-print { display: block; margin: 12mm auto; max-width: 165mm; padding: 8mm; border: 1px solid #777; background: #fff; color: #111; font-size: 13pt; }
+  .staff-payment-print h1 { margin: 0.2em 0 0.9em; font-size: 18pt; }
+  .staff-payment-print dl > div { display: grid; grid-template-columns: 1fr 2fr; gap: 6mm; padding: 2mm 0; }
+  .staff-payment-print dd { margin: 0; }
+  .staff-payment-print-total { margin-top: 3mm; border-top: 1px solid #777; font-weight: 700; }
+}

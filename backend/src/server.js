@@ -6,7 +6,8 @@ import { getDoctorWorkspace, getDoctorPrescriptionWorkspace, saveDoctorPrescript
 import { getDoctorPatientRecords } from './doctor_service.js';
 import { getDepartmentAppointments, getDepartmentCalendar, getDepartmentDirectory, getDepartmentOverview, getDepartmentReport, getPersonalDoctorWorklist } from './doctor_service.js';
 import { getClinic, saveClinic } from './clinic_service.js';
-import { listStaffAppointments, checkInByCode, listCounterPatients, listCounterSlots, createCounterBooking, createPatientAtCounter, updatePatientAtCounter } from './staff_service.js';
+import { listStaffAppointments, getStaffAppointmentTimeline, manageStaffAppointment, checkInByCode, checkInReferredVisitByCode, getStaffCounterPaymentDetail, settleCounterPayment, listCounterPatients, listCounterSlots, createCounterBooking, createPatientAtCounter, updatePatientAtCounter } from './staff_service.js';
+import { getStaffPatientDirectory, getStaffPatientDirectoryDetail, getStaffPatientDirectorySummary } from './staff_patient_directory_service.js';
 import { createStaffAccount } from './staff_account_service.js';
 import { createPatientAccount } from './patient_account_service.js';
 import { getClinicActivityReport } from './clinic_report_service.js';
@@ -596,8 +597,36 @@ async function routeRequest(request, response) {
   }
 
   if (url.pathname === '/api/staff/appointments' && request.method === 'GET') {
-    const result = await listStaffAppointments(await getUserFromRequest(request), url.searchParams.get('code'));
+    const result = await listStaffAppointments(await getUserFromRequest(request), url.searchParams.get('code'), url.searchParams.get('query'),
+      url.searchParams.get('date'), url.searchParams.get('searchBy'), url.searchParams.get('paymentMethods') === '1');
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  const staffAppointmentTimeline = url.pathname.match(/^\/api\/staff\/appointments\/([^/]+)\/timeline$/);
+  if (staffAppointmentTimeline && request.method === 'GET') {
+    const result = await getStaffAppointmentTimeline(await getUserFromRequest(request), staffAppointmentTimeline[1]);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  const counterPayment = url.pathname.match(/^\/api\/staff\/appointments\/([^/]+)\/counter-payment$/);
+  if (counterPayment && request.method === 'GET') {
+    const result = await getStaffCounterPaymentDetail(await getUserFromRequest(request), counterPayment[1]);
+    sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    return;
+  }
+  if (counterPayment && request.method === 'POST') {
+    try {
+      const result = await settleCounterPayment(await getUserFromRequest(request), counterPayment[1], await readBody(request));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Dữ liệu thu phí tại quầy không hợp lệ.' }); }
+    return;
+  }
+  if (/^\/api\/staff\/appointments\/[^/]+\/actions$/.test(url.pathname) && request.method === 'POST') {
+    try {
+      const [, appointmentId] = url.pathname.match(/^\/api\/staff\/appointments\/([^/]+)\/actions$/) || [];
+      const result = await manageStaffAppointment(await getUserFromRequest(request), appointmentId, await readBody(request));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Dữ liệu cập nhật lịch không hợp lệ.' }); }
     return;
   }
   if (url.pathname === '/api/reports/clinic' && request.method === 'GET') {
@@ -625,6 +654,13 @@ async function routeRequest(request, response) {
     } catch { sendJson(response, 400, { message: 'Dữ liệu check-in không hợp lệ.' }); }
     return;
   }
+  if (url.pathname === '/api/staff/referral-check-in' && request.method === 'POST') {
+    try {
+      const result = await checkInReferredVisitByCode(await getUserFromRequest(request), await readBody(request));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+    } catch { sendJson(response, 400, { message: 'Dữ liệu check-in lượt chuyển khoa không hợp lệ.' }); }
+    return;
+  }
   if (url.pathname === '/api/staff/patients' && request.method === 'GET') {
     const result = await listCounterPatients(await getUserFromRequest(request), url.searchParams.get('query'));
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
@@ -636,6 +672,17 @@ async function routeRequest(request, response) {
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     } catch { sendJson(response, 400, { message: 'Hồ sơ bệnh nhân không hợp lệ.' }); }
     return;
+  }
+  if (url.pathname.startsWith('/api/staff/patients/') && request.method === 'GET') {
+    const patientId = url.pathname.match(/^\/api\/staff\/patients\/([^/]+)$/)?.[1];
+    if (patientId) {
+      const user = await getUserFromRequest(request);
+      const result = patientId === 'directory' ? await getStaffPatientDirectory(user, url.searchParams)
+        : patientId === 'summary' ? await getStaffPatientDirectorySummary(user)
+          : await getStaffPatientDirectoryDetail(user, patientId, url.searchParams.get('historyPage'));
+      sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
+      return;
+    }
   }
   if (/^\/api\/staff\/patients\/[^/]+$/.test(url.pathname) && request.method === 'PATCH') {
     try {
