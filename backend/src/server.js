@@ -1,5 +1,6 @@
 import { getAdminSchedule, saveAdminSlot, updateAdminSlot, updateAdminUnavailability,
   getDoctorScheduleProposals, submitDoctorScheduleProposal, reviewDoctorScheduleProposal } from './admin_schedule_service.js';
+import { getSchedulePlanCalendar, getSchedulePlanDetail, previewSchedulePlan, saveSchedulePlan } from './doctor_schedule_plan_service.js';
 import { createDoctorAccount } from './doctor_account_service.js';
 import { getDoctorWorkspace, getDoctorReport, updateDoctorProfile, completeDoctorVisit, appendClinicalNoteAddendum, acceptClinicEncounter, recordSpecialtyExam, saveSpecialtyExamDetails, updatePatientHealthProfileFromEncounter, getDoctorReferralSlots, getDoctorSchedule, saveDoctorSlot, changeDoctorSlot, getDepartmentDoctors, getDoctorClinicalCatalog, addDoctorClinicalCatalogItem, updateDoctorClinicalCatalogItem, archiveDoctorClinicalCatalogItem } from './doctor_service.js';
 import { getClinic, saveClinic } from './clinic_service.js';
@@ -194,6 +195,7 @@ async function routeRequest(request, response) {
       firebaseAdmin: isFirebaseAdminConfigured() ? 'configured' : 'missing-config',
       emailOtp: hasOtpConfig ? 'configured' : 'missing-config',
       supabase: hasSupabaseConfig ? 'configured' : 'missing-config',
+      scheduleProposalsApi: 2,
       paypal: isPayPalConfigured() ? 'configured' : 'incomplete-config',
       missingConfig,
     });
@@ -713,20 +715,38 @@ async function routeRequest(request, response) {
     sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
     return;
   }
-  const scheduleProposalMatch = url.pathname.match(/^\/api\/doctor\/schedule-proposals(?:\/([^/]+))?$/);
-  if (scheduleProposalMatch && ['GET','POST','PATCH'].includes(request.method)) {
+  const scheduleProposalMatch = url.pathname.match(/^\/api\/doctor\/schedule-proposals(?:\/([^/]+))?\/?$/);
+  if (scheduleProposalMatch) {
+    const endpoint = scheduleProposalMatch[1];
+    const allowed = endpoint === 'preview' ? ['POST'] : endpoint === 'calendar' ? ['GET']
+      : endpoint ? ['GET', 'PATCH'] : ['GET', 'POST'];
+    if (!allowed.includes(request.method)) {
+      response.setHeader('Allow', allowed.join(', '));
+      sendJson(response, 405, { code: 'SCHEDULE_METHOD_NOT_ALLOWED', message: 'Phương thức không được hỗ trợ cho thao tác lịch này.' });
+      return;
+    }
     const user = await getUserFromRequest(request);
     if (!user) { sendJson(response, 401, { message: 'Vui lòng đăng nhập bằng tài khoản bác sĩ.' }); return; }
+    let payload;
+    if (request.method !== 'GET') {
+      try { payload = await readBody(request); }
+      catch { sendJson(response, 400, { code: 'SCHEDULE_INVALID_JSON', message: 'Nội dung đề xuất phải là một đối tượng JSON hợp lệ.' }); return; }
+    }
     try {
-      const result = request.method === 'GET' && !scheduleProposalMatch[1]
-        ? await getDoctorScheduleProposals(user)
-        : request.method === 'POST' && !scheduleProposalMatch[1]
-          ? await submitDoctorScheduleProposal(user, await readBody(request))
-          : request.method === 'PATCH' && scheduleProposalMatch[1]
-            ? await reviewDoctorScheduleProposal(user, scheduleProposalMatch[1], await readBody(request))
-            : { ok: false, status: 405, data: { message: 'Phương thức không được hỗ trợ.' } };
+      const range = { from: url.searchParams.get('from'), to: url.searchParams.get('to') };
+      let result;
+      if (endpoint === 'preview') result = await previewSchedulePlan(user, payload);
+      else if (endpoint === 'calendar') result = await getSchedulePlanCalendar(user, range);
+      else if (request.method === 'PATCH') result = await reviewDoctorScheduleProposal(user, endpoint, payload);
+      else if (request.method === 'POST') {
+        result = Object.hasOwn(payload, 'plan') ? await saveSchedulePlan(user, payload) : await submitDoctorScheduleProposal(user, payload);
+      } else if (endpoint) result = await getSchedulePlanDetail(user, endpoint);
+      else result = await getDoctorScheduleProposals(user, { ...range, action: url.searchParams.get('action'), page: url.searchParams.get('page') });
       sendJson(response, result.status, result.ok ? { data: result.data } : result.data);
-    } catch { sendJson(response, 400, { message: 'Không thể xử lý đề xuất lịch làm việc.' }); }
+    } catch (error) {
+      console.error('Schedule proposal request failed', error.name);
+      sendJson(response, 500, { message: 'Máy chủ chưa xử lý được đề xuất lịch. Vui lòng thử lại.' });
+    }
     return;
   }
   if (url.pathname === '/api/doctor/department/tasks' && request.method === 'GET') {
