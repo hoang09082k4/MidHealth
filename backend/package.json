@@ -10,6 +10,7 @@
     "dev": "node scripts/dev.js",
     "start": "node src/server.js",
     "seed:admin": "node scripts/seed_admin_account.js",
+    "seed:doctor-medicines": "node scripts/seed_specialty_medicine_catalog.js",
     "seed:reference": "node scripts/seed_reference_data.js"
   },
   "engines": {

@@ -50,7 +50,7 @@ Từ thư mục gốc: `npm ci`, cấu hình `backend/.env` với `NODE_ENV=prod
 
 ## Database
 
-Database mới: chạy `supabase/schema.sql`, rồi `supabase/seed.sql`. Seed chỉ thêm các chuyên khoa mặc định; quản trị viên cần nhập hồ sơ bác sĩ đã xác minh và lịch tiếp nhận qua trang quản trị trước khi nhận đặt lịch. Không dùng dữ liệu hoặc tài khoản bác sĩ mô phỏng trên hệ thống phòng khám thật. Database đang có dữ liệu không thể cập nhật cấu trúc bằng cách chạy lại schema/seed; xem `supabase/README.md` để biết cách xử lý các migration và chỉ áp dụng thay đổi đã rà soát lên đúng project.
+Database mới: chạy `supabase/schema.sql`, rồi `supabase/seed.sql`. Để cập nhật database đang dùng mà giữ dữ liệu, sao lưu trước rồi chạy toàn bộ `supabase/schema.sql` trong SQL Editor của đúng Supabase project; đây là file schema chính, không dùng các file SQL phiên bản riêng. Seed chỉ thêm chuyên khoa và thuốc tham khảo; quản trị viên cần nhập hồ sơ bác sĩ đã xác minh và lịch tiếp nhận qua trang quản trị trước khi nhận đặt lịch. Không dùng dữ liệu hoặc tài khoản bác sĩ mô phỏng trên hệ thống phòng khám thật. Xem `supabase/README.md` để biết chi tiết.
 
 Các seed bổ sung, khi cần:
 
